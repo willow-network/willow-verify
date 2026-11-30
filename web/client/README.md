@@ -24,7 +24,8 @@ const willow = createVerifier({ chainId: 1, key });
 await willow.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }); // EIP-1193
 ```
 
-ESM and CommonJS; Node 18 and later, and evergreen browsers (the verifiers in a Web Worker).
+ESM and CommonJS; Node 18 and later, and evergreen browsers. The verifiers run off the main thread:
+worker threads in Node, Web Workers in browsers.
 
 ## Public API
 
@@ -44,16 +45,19 @@ to 0, so a failed verification is never asked again. `new WillowProvider(options
 | `minLevel` | `signed` | `signed`, `committed` or `final`: the lowest anchor a response may rest on |
 | `unverifiable` | `throw` | `flag` returns a value that can't be verified, marked in `onVerification` |
 | `onVerification` | none | one event per response (below) |
-| `headMaxAgeMs` | Ethereum 12000, L2 2000 | how long the newest block counts before it is anchored again |
+| `headMaxAgeMs` | Ethereum 12000, L2 2000 | how long the newest block counts before it is anchored again (Ethereum at the proposer level: until the next slot's block is due); the held head serves every request while its refresh runs, and the refresh starts ahead of time |
+| `ethereumHead` | `proposer` | Ethereum's newest block: `proposer` takes it signed by its slot's proposer as soon as Willow has it, where the route serves that (below); `committee` waits for the sync committee to sign it, a slot later |
 | `maxHeadAgeSec` | 600 | how old the newest block Willow anchors may be |
 | `checkpoint` | the shipped one | the light client's start `{root, slot}` |
-| `checkpointUrl`, `beaconApis` | Willow's `checkpoint.json`; two beacon APIs in Node | a newer start once the shipped one is 29 days old: at least one beacon API confirms it and none disagrees (one that fails or has no header for that slot is skipped) |
+| `checkpointUrl`, `beaconApis` | Willow's `checkpoint.json`; two beacon APIs in Node | a newer start once the shipped one is 29 days old: at least one beacon API confirms it and none disagrees (one that fails or has no header for that slot is skipped). A client reads `checkpoint.json` only for the one light client its chain is anchored by, and only once that light client's shipped start is old (below each start) |
 | `sepoliaCheckpoint` | the shipped one | Sepolia's light client's start `{root, slot}` (Sepolia and the testnets); `checkpoint.json`'s `sepolia` once the shipped one is 29 days old |
 | `berachainStart`, `cometApis` | the shipped one; two CometBFT APIs on Berachain (browsers too: a Content-Security-Policy must allow `berachain-beacon-rpc.publicnode.com` and `rpc.berachain.com`) | Berachain's light client's start `{height, hash, time}`, a CometBFT header; `checkpoint.json`'s `berachain` once the shipped one is 6 hours old (the verifier refuses a day), when at least one CometBFT API has that header hash and none another. A client running past its start's life takes `checkpoint.json`'s newer one |
 | `bnbStart` | the shipped one | BNB's light client's start `{number, hash, time}`, an epoch block; `checkpoint.json`'s `bnb` once the shipped one is a day old (the verifier refuses 7; a cold client walks every epoch since its start) |
 | `storage` | localStorage, or `~/.cache/willow-rpc/` in Node | where the light client's committees are kept (verified again when read); `false` for none |
-| `worker` | browsers true, Node false | verify in a Web Worker |
-| `batchWindowMs` | 5 | requests this close together go out as one batch |
+| `worker` | true (false with `verifiers`) | verify off the main thread: worker threads in Node, Web Workers in browsers; the light client on a worker of its own |
+| `workers` | Node 2, browsers 1 | workers for the other verifiers, besides the light client's; each call goes to the least busy |
+| `batchWindowMs` | 0 | requests made in one turn of the event loop go out as one batch; a number: those within that many ms |
+| `longLogRanges` | `unproven` | `eth_getLogs` over more than 8 blocks: `unproven` returns the server's `eth_getLogs` at once, marked `unverifiable` (kind `logs-range`) in its event whatever `unverifiable` says; `proven` asks for Willow's log proof and waits up to `logsTimeoutMs` |
 | `verifiers` | the package's wasm builds | the verifier modules (below), injected (tests, other builds) |
 | `logsTimeoutMs` | 120000 | how long `eth_getLogs` waits for Willow to prove blocks |
 | `anchorWaitMs` | 36000 | how long a request waits for the anchor of a block newer than the newest one anchored (below) |
@@ -63,13 +67,13 @@ to 0, so a failed verification is never asked again. `new WillowProvider(options
 | Method | Proof |
 | :--- | :--- |
 | `eth_getBlockByNumber`, `ByHash`, `eth_getBlockTransactionCountBy*` | `willow_getBlockProof`, cached by hash |
-| `eth_blockNumber` | the anchored head: `willow_getBlockAnchor ["latest"]` |
+| `eth_blockNumber` | the anchored head, as `latest` (cached as above): `willow_getBlockAnchor ["latest"]` |
 | `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_getStorageAt`, `eth_getProof` | `willow_getStateProof`; reads of one account at one block go as one proof; code is cached by code hash |
-| `eth_call`, `eth_estimateGas` (Ethereum; OP stack: Unichain, OP Mainnet, Ink, World Chain, Soneium; Arbitrum: Robinhood Chain, Arbitrum One) | `willow_getCallProof`, `willow_getEstimateGasProof`, with the call's state and block overrides: the client lays them over the proven state itself; Robinhood Chain's estimate is the search Nitro runs (`nitro-v3.12.2-estimate`) |
-| `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_blobBaseFee` | one `willow_getFeeProof` at the head (formula `willow-fee-v1`) |
+| `eth_call`, `eth_estimateGas` (Ethereum; OP stack: Unichain, OP Mainnet, Ink, World Chain, Soneium; Arbitrum: Robinhood Chain, Arbitrum One) | `willow_getCallProof`, `willow_getEstimateGasProof`, with the call's state and block overrides: the client lays them over the proven state itself; Robinhood Chain's estimate is the search Nitro runs (`nitro-v3.12.2-estimate`). Where a route serves no call proofs for a chain (Arbitrum One's are not served everywhere yet), they are refused (-32601) and the request is unverifiable (`not-on-plan`) |
+| `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_blobBaseFee` | one `willow_getFeeProof` at the head (formula `willow-fee-v1`); on Ethereum the client puts that proof together from the four blocks' `willow_getBlockProof`s, each fetched once, so a new head costs its own block |
 | `eth_feeHistory` | `willow_getFeeHistoryProof`, in proofs of 16 blocks when rewards are asked for |
 | `eth_getTransactionByHash`, `ByBlock*AndIndex`, `eth_getTransactionReceipt`, `eth_getBlockReceipts` | the shipped transaction and receipt proofs; an unknown hash is `null` |
-| `eth_getLogs` | up to 8 blocks: `willow_getBlockReceiptsProof` per block, the range anchored from its newest block through parent hashes; more: `willow_getLogsProof` (plans with log proofs), its proof jobs waited for |
+| `eth_getLogs` | up to 8 blocks: two blocks or more go by their headers first (`willow_getFeeHistoryProof` without rewards, on chains with fee proofs), the newest anchored and the rest through parent hashes; then `willow_getBlockReceiptsProof` of only the blocks whose `logsBloom` may hold a match (a bloom has no false negatives: a block it rules out holds no match), read for their logs alone. One block, or a chain without header proofs: every block's receipts. More than 8 blocks: see `longLogRanges` (`proven`: `willow_getLogsProof`, plans with log proofs, its proof jobs waited for) |
 | `debug_traceTransaction`, `debug_traceBlockByNumber`, `debug_traceBlockByHash`, `trace_block`, `trace_transaction`, `trace_replayBlockTransactions`, `trace_replayTransaction` (Ethereum, Unichain) | `willow_getTraceProof [method, params]`: the block run here over the proven parent state, every transaction checked against its receipt, the trace written by the server's own tracers (`trace-verify`) |
 | `debug_traceCall`, `trace_call` (Ethereum) | `willow_getTraceProof [method, params]`: a call proof's witness at the block the client resolved; the call run here as `eth_call` runs it, under the caller's overrides, traced by the same tracers |
 | `trace_filter` (Ethereum, Unichain) | `willow_getTraceProof` of `trace_block` per block (at most 16), filtered here, the range anchored from its newest block through parent hashes |
@@ -86,12 +90,32 @@ newest block the light client has seen signed, not the server's newest; `finaliz
 the light client's finalized block; `safe` on Ethereum is refused, as the server refuses it. The
 pending nonce is the proven one, or one past this client's own last sent nonce, never a server's.
 
-**The newest block.** The light client signs Ethereum block N only in slot N+1, and Willow's RPC
-serves state at its own node's newest block, one slot ahead of it. A request that names such a
-block by number waits for its anchor: while `willow_getBlockAnchor [n]` says `waiting`, it is
-asked again every `waitMs.anchor` (else the server's `retryAfterSeconds`, else 4 s) until
-`anchorWaitMs` (default 36 s, three slots) has passed; then the request fails as unverifiable
-(-32099, `anchor-waiting`).
+**The newest block.** The sync committee signs Ethereum block N only in slot N+1, and Willow's RPC
+serves state at its own node's newest block, a slot ahead of it. With `ethereumHead: "proposer"`
+(the default) the client asks for that block at the proposer level, `willow_getBlockAnchor
+["latest" | n, {"proposer": true}]`: the block is signed by the validator scheduled to propose its
+slot, and it extends the head the committee signed. The slot's proposer and its key are proven
+under the state root of a header the committee signed (since Fulu the beacon state holds its
+epoch's and the next epoch's proposers, EIP-7917), its BLS signature over the beacon block is
+verified, and the block's body root binds its execution block. That is one validator's signature:
+level `signed`, path `proposer`, as an L2's newest block rests on its sequencer's signature. It is
+not final: a reorg can leave the block out, and a proposer who signs two blocks for one slot can
+be slashed. A route that serves no proposer anchor (or one this build can't check) gets the
+committee's signed head instead, and the client does not ask it again for a minute.
+`ethereumHead: "committee"` never asks. A request that names a block newer than either by number
+waits for its anchor: while `willow_getBlockAnchor [n]` says `waiting`, it is asked again every
+`waitMs.anchor` (else the server's `retryAfterSeconds`, else 4 s) until `anchorWaitMs` (default
+36 s, three slots) has passed; then the request fails as unverifiable (-32099, `anchor-waiting`).
+
+**Cost per request.** Proofs and anchors are verified on worker threads, so a verification never
+stalls the app's thread. An anchor is a few milliseconds of CPU: a sync committee's keys are
+decompressed once per period, the signers' key is the committee's aggregate less the non-signers'
+(as the consensus specs compute it), and a signature verified once is not verified again, so the
+anchors of one slot share one pairing. Restoring kept committees costs one pairing per period
+kept. State, calls and receipts at a block named by number ask for its anchor with the proof, in
+parallel; a block at most 64 below the newest anchored block, on a chain with fee proofs, is
+anchored instead through one proof of the headers between them (`willow_getFeeHistoryProof`
+without rewards, linked by parent hashes), with no anchor of its own.
 
 **Errors.** Every error has `code`, `message` and `data`. Decide by `data.kind`, never by the
 message.
@@ -122,7 +146,7 @@ message.
 | `tag` | -32099 | `safe` or `finalized` on an L2: the block verifies, the tag's meaning does not |
 | `method` | -32099 | a value from a method with no proof (a call or overrides the verifier doesn't run, such as `movePrecompileToAddress`; `eth_call` on an L2 without call proofs; any method not above) |
 | `not-on-plan` | -32099 | the proof method is not served for this key or path (-32601) |
-| `logs-range`, `logs-timeout`, `logs-job-failed` | -32099 | `eth_getLogs` over more than 8 blocks with no log proof |
+| `logs-range`, `logs-timeout`, `logs-job-failed` | -32099 | `eth_getLogs` over more than 8 blocks: the server's logs under `longLogRanges: "unproven"` (always returned, marked `unverifiable`), or no log proof under `proven` |
 | `no-verifier` | -32099 | a verifier module is missing from this build |
 | `anchor-level` | -32099 | the block is anchored below `minLevel`, or an L2 `latest` above `signed` |
 | `anchor-covers` | -32099 | the block's anchor covers its transactions and receipts roots, not its hash (Polygon PoS): blocks, state, calls, fees, ranges by log proof and `latest` |

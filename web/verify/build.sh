@@ -45,7 +45,7 @@ test_build=
 repo="$(cd "$here/../.." && pwd)"
 # What the six crates build from, relative to the repo. The OpenVM pins are the program
 # keys (program-keys.txt: their key tables), the verifying
-# keys (vk/) and the ELF hashes the trust module reads.
+# keys (vk/) and the ELF hashes the trust module reads. vendor/brotli is crates/arb-exec's brotli.
 SOURCES=(rust-toolchain.toml crates/arb-exec crates/network/src/beacon crates/op-exec crates/receipts-trie
   crates/stellar-rpc-verify crates/stellar-verify-wasm zkvm/stellar/core zkvm/anchor-guest/core
   zkvm/beacon-cl-guest/core zkvm/window-anchor-guest/core zkvm/logset-guest/agg-core
@@ -54,7 +54,7 @@ SOURCES=(rust-toolchain.toml crates/arb-exec crates/network/src/beacon crates/op
   zkvm/logset-guest/fixtures zkvm/logset-guest/items-wasm zkvm/logset-guest/parlia zkvm/logset-guest/query
   zkvm/logset-guest/query-verify zkvm/logset-guest/query-wasm zkvm/logset-guest/state-verify
   zkvm/logset-guest/state-wasm zkvm/logset-guest/trace-verify zkvm/logset-guest/vkeys
-  zkvm/logset-guest-openvm/verify zkvm/logset-guest-openvm/verify-wasm
+  zkvm/logset-guest-openvm/verify zkvm/logset-guest-openvm/verify-wasm vendor/brotli
   zkvm/logset-guest-openvm/pins/program-keys.txt zkvm/logset-guest-openvm/pins/vk
   zkvm/logset-guest-openvm/pins/logset-leaf.sha256 zkvm/logset-guest-openvm/pins/logset-idxagg.sha256
   )
@@ -83,7 +83,7 @@ for source, crates in patches.items():
 text = re.sub(r"(?ms)^\[patch\.[^\n]*\n.*?(?=^\[(?!patch)|\Z)", "", text)
 manifest.write_text(re.sub(r"(?m)^\[workspace\]\n", "", text, count=1))
 resolver = {"2015": "1", "2018": "1", "2021": "2", "2024": "3"}[cfg["package"].get("edition", "2015")]
-out = ["[workspace]", f"members = {json.dumps([rel])}", 'exclude = ["crates", "zkvm"]', f'resolver = "{resolver}"']
+out = ["[workspace]", f"members = {json.dumps([rel])}", 'exclude = ["crates", "vendor", "zkvm"]', f'resolver = "{resolver}"']
 for name, keys in cfg.get("profile", {}).items():
     out += ["", f"[profile.{name}]"]
     for k, v in keys.items():

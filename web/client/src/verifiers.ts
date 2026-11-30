@@ -92,7 +92,21 @@ export interface ProvenBlock {
  * - `params` come back as `[blockCount as a 0x quantity, newestBlock as written, percentiles]`,
  *   the form the fixtures were recorded with (`["0x4", "0x3574133", [10, 50, 90]]`).
  */
-export type ItemKind = 'transaction' | 'receipt' | 'blockReceipts' | 'block' | 'fees' | 'feeHistory';
+export type ItemKind = 'transaction' | 'receipt' | 'blockReceipts' | 'block' | 'fees' | 'feeHistory' | ClientItemKind;
+
+/**
+ * Kinds the client alone asks for (a build before them answers `internal`: the client then uses
+ * the kinds above):
+ * - `receipts`: `willow_getBlockReceiptsProof` read as `eth_getBlockReceipts` alone, without every
+ *   transaction object (target: a block).
+ * - `blockLogs`: the same proof read for its logs alone, those the filter matches, no transaction
+ *   decoded or sender recovered (target: JSON text `[block, {address?, topics?}]`); `proven` is
+ *   the `eth_getLogs` list.
+ * - `headers`: `willow_getFeeHistoryProof [count, newest, []]` read for its linked headers (target:
+ *   JSON text `[blockCount, newestBlock]`); `proven` is `[{number, hash, parentHash, logsBloom}]`,
+ *   oldest first.
+ */
+export type ClientItemKind = 'receipts' | 'blockLogs' | 'headers';
 
 /**
  * `ItemVerifier` failure kinds, unchanged: `rejected` (a verification failed), `malformed-input` (the
@@ -393,7 +407,9 @@ export type LightClientName = 'sepolia' | 'bnb' | 'berachain';
 /**
  * A passing `Anchor.verify`, by path (anchor-verify lib.rs `Anchor::verify`):
  * - Ethereum (`head`, `history`, `beacon`): `level` `signed` or `final`, `finalized`, `head`,
- *   `headTime` (the signed head's timestamp, seconds), `signers`.
+ *   `headTime` (the signed head's timestamp, seconds), `signers`. `proposer`: the newest block,
+ *   signed by its slot's proposer (`proposer`, its validator index) on the signed head; `head` and
+ *   `headTime` are that block's; level `signed`.
  * - OP stack (`game`): `level` `committed` or `final`, `anchorBlock`, `game`, `l1Block`.
  * - Nitro (`assertion`): `level` `committed` or `final`, `anchorBlock`, `assertion`, `l1Block`.
  * - Any L2, sequencer-signed (`sequencer`): `level` `signed`, `anchorBlock`, `signer`,
@@ -402,7 +418,7 @@ export type LightClientName = 'sepolia' | 'bnb' | 'berachain';
 export interface AnchorVerified {
   ok: true;
   level: 'signed' | 'committed' | 'final';
-  path: 'head' | 'history' | 'hops' | 'beacon' | 'game' | 'assertion' | 'sequencer' | 'parlia' | 'cometbft' | 'accumulator' | 'checkpoint';
+  path: 'head' | 'proposer' | 'history' | 'hops' | 'beacon' | 'game' | 'assertion' | 'sequencer' | 'parlia' | 'cometbft' | 'accumulator' | 'checkpoint';
   /** Block `number`'s hash, as proven (none when `covers` is `roots`). */
   hash?: string;
   /** Whether `hash` is the one passed in. */
@@ -433,6 +449,8 @@ export interface AnchorVerified {
   l1Block?: number;
   /** BNB (`parlia`) and Berachain (`cometbft`): the validators who voted or signed, of the set. */
   of?: number;
+  /** Path `proposer`: the validator index whose signature the block rests on. */
+  proposer?: number;
 }
 
 /**

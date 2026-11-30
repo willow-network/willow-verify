@@ -55,6 +55,19 @@ pub fn served(options: &Value) -> Result<(), String> {
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 #[derive(Clone, Debug, Default)]
 pub struct Tx {
     pub ty: u8,
@@ -190,18 +203,16 @@ pub fn run_block(
                 (r.map_err(failed)?, None)
             }
             true => {
-                let (config, geth) = match tracer {
-                    Tracer::Flat => (TracingInspectorConfig::default_parity(), None),
+                let (inspector, geth) = match tracer {
+                    Tracer::Flat => (
+                        limited(TracingInspectorConfig::default_parity(), left),
+                        None,
+                    ),
                     Tracer::Geth(o) => {
-                        let o: GethDebugTracingOptions = serde_json::from_value(o.clone())
-                            .map_err(|e| Stop::Failed(e.to_string()))?;
-                        (geth_config(&o), Some(o))
+                        let (i, o) = inspector_for(o, left).map_err(Stop::Failed)?;
+                        (i, Some(o))
                     }
                 };
-                let limits = TraceLimits::default()
-                    .set_max_recorded_bytes(Some(left))
-                    .set_behavior(TraceLimitBehavior::Halt);
-                let inspector = TracingInspector::new(config).with_limits(limits);
                 let mut evm = Context::op()
                     .with_db(&mut db)
                     .with_block(block_env.clone())
@@ -297,6 +308,25 @@ fn op_tx(tx: &Tx) -> OpTransaction<TxEnv> {
 }
 
 
+fn limited(config: TracingInspectorConfig, budget: usize) -> TracingInspector {
+    let limits = TraceLimits::default()
+        .set_max_recorded_bytes(Some(budget))
+        .set_behavior(TraceLimitBehavior::Halt);
+    TracingInspector::new(config).with_limits(limits)
+}
+
+
+
+pub(crate) fn inspector_for(
+    options: &Value,
+    budget: usize,
+) -> Result<(TracingInspector, GethDebugTracingOptions), String> {
+    let o: GethDebugTracingOptions =
+        serde_json::from_value(options.clone()).map_err(|e| e.to_string())?;
+    Ok((limited(geth_config(&o), budget), o))
+}
+
+
 fn geth_config(o: &GethDebugTracingOptions) -> TracingInspectorConfig {
     match &o.tracer {
         Some(GethDebugTracerType::BuiltInTracer(GethDebugBuiltInTracerType::CallTracer)) => {
@@ -315,7 +345,7 @@ fn geth_config(o: &GethDebugTracingOptions) -> TracingInspectorConfig {
 }
 
 
-fn geth_trace<HR: revm::context::result::HaltReasonTr>(
+pub(crate) fn geth_trace<HR: revm::context::result::HaltReasonTr>(
     o: &GethDebugTracingOptions,
     inspector: &TracingInspector,
     res: &revm::context::result::ExecResultAndState<ExecutionResult<HR>, EvmState>,
@@ -368,7 +398,7 @@ fn commit(db: &mut CacheDB<Db<'_>>, mut state: EvmState) {
 }
 
 
-fn approx_size(v: &Value) -> usize {
+pub(crate) fn approx_size(v: &Value) -> usize {
     match v {
         Value::String(s) => s.len() + 2,
         Value::Array(a) => 2 + a.iter().map(approx_size).sum::<usize>() + a.len(),

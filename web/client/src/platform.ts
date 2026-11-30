@@ -8,3 +8,10 @@ export const importModule = (specifier: string): Promise<any> => import(/* @vite
 
 /** The browser worker that runs the wasm verifiers, as web/verify/worker.js does for the page. */
 export const spawnWorker = (): Worker => new Worker(new URL('./worker.js', import.meta.url), { type: 'module', name: 'willow-rpc' });
+
+/** Node: a worker thread running the package's verifiers (worker-node.js), or a failure where Node has none. */
+export const spawnNodeWorker = async (): Promise<any> => {
+  const { Worker } = await importModule('node:worker_threads');
+  // Built at run time, so bundlers for browsers leave the Node entry alone.
+  return new Worker(new URL(['.', 'worker-node.js'].join('/'), import.meta.url));
+};

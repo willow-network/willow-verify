@@ -40,3 +40,13 @@ export function slotKey(k: string): string {
   if (typeof k !== 'string' || !/^0x[0-9a-fA-F]{0,64}$/.test(k)) throw new Error(`not a storage key: ${String(k).slice(0, 80)}`);
   return `0x${k.slice(2).toLowerCase().padStart(64, '0')}`;
 }
+
+/** Whether `value` (an address or topic) may be in a block's 2048-bit `logsBloom`: false only when it is surely not. */
+export function inBloom(bloom: Uint8Array, value: Uint8Array): boolean {
+  const h = keccak_256(value);
+  for (let i = 0; i < 6; i += 2) {
+    const bit = ((h[i] << 8) | h[i + 1]) & 0x7ff;
+    if ((bloom[255 - (bit >> 3)] & (1 << (bit & 7))) === 0) return false;
+  }
+  return true;
+}

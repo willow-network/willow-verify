@@ -625,7 +625,7 @@ impl Verified {
         let tx_values: Vec<Vec<u8>> = self.transactions.values().cloned().collect();
         let (uncle_rlps, uncle_hashes) = self.uncles.clone().unwrap_or_default();
         let size = logset_blockcheck::block::block_size(
-            &self.header_rlp,
+            &logset_blockcheck::header::size_header_rlp(self.chain_id, &self.header_rlp)?,
             &tx_values,
             &uncle_rlps,
             self.withdrawals.as_deref(),

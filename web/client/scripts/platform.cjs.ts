@@ -11,3 +11,8 @@ export const importModule = (specifier: string): Promise<any> => dynamicImport(s
 export const spawnWorker = (): Worker => {
   throw new Error('the CommonJS build runs in Node, where the verifiers run without a worker (worker: false)');
 };
+
+export const spawnNodeWorker = async (): Promise<any> => {
+  const { Worker } = require('node:worker_threads');
+  return new Worker(join(__dirname, 'worker-node.js'));
+};

@@ -1,6 +1,6 @@
 {
   "name": "@willow-network/rpc",
-  "version": "0.3.1",
+  "version": "0.4.1",
   "description": "A drop-in verifying JSON-RPC client for Willow: a viem transport and an ethers v6 provider that verify every response",
   "license": "MIT",
   "repository": {
@@ -43,6 +43,7 @@
     "dist",
     "wasm",
     "README.md",
+    "CHANGELOG.md",
     "THIRD-PARTY-NOTICES.md",
     "THIRD-PARTY-LICENSES.md"
   ],

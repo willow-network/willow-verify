@@ -213,6 +213,11 @@ pub struct VerifiedBody {
 
 
 
+
+
+
+
+
 pub fn header_from_rlp(rlp: &[u8]) -> Result<VerifiedHeader> {
     let (_, total, is_list) = crate::receipts::rlp_item(rlp)?;
     ensure!(

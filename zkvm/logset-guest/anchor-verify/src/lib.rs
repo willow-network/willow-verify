@@ -27,6 +27,7 @@ pub mod lc;
 pub mod orbit;
 pub mod polygon;
 pub mod premerge;
+pub mod proposer;
 pub mod signed;
 
 use alloy_primitives::B256;
@@ -146,6 +147,8 @@ pub struct Confirmed {
     pub signers: usize,
 
     pub total_difficulty: Option<alloy_primitives::U256>,
+
+    pub proposer: Option<u64>,
 }
 
 
@@ -203,6 +206,7 @@ pub fn confirm_premerge(number: u64, answer: &Value) -> Result<Confirmed, Failur
         head_time: 0,
         signers: 0,
         total_difficulty: Some(td),
+        proposer: None,
     })
 }
 
@@ -268,6 +272,9 @@ fn confirm_signed_chain(
     let path = proof.get("kind").and_then(Value::as_str).unwrap_or("");
     let head = f.attested.execution;
     let fin = f.finalized.execution;
+
+    let mut top = head;
+    let mut proposed_by = None;
     let (path, hash, level) = match path {
         "head" => {
             if number != head.number {
@@ -332,6 +339,21 @@ fn confirm_signed_chain(
                 },
             )
         }
+        "proposer" if lc.net == lc::Network::Mainnet => {
+            let p = proposer::confirm_proposed(lc, &f, proof, now)?;
+            if number != p.header.execution.number {
+                return Err(Failure::new(
+                    Kind::Rejected,
+                    format!(
+                        "block {number} is not the proposed block {}",
+                        p.header.execution.number
+                    ),
+                ));
+            }
+            top = p.header.execution;
+            proposed_by = Some(p.proposer);
+            ("proposer", top.hash, "signed")
+        }
         "beacon" if lc.net == lc::Network::Mainnet => {
             let w = proof
                 .get("witness")
@@ -373,13 +395,13 @@ fn confirm_signed_chain(
             ))
         }
     };
-    if level == "signed" && now.saturating_sub(head.timestamp) > MAX_SIGNED_AGE_SECS {
+    if level == "signed" && now.saturating_sub(top.timestamp) > MAX_SIGNED_AGE_SECS {
         return Err(Failure::new(
             Kind::StaleHead,
             format!(
                 "{}'s newest signed block that Willow sent is {} minutes old",
                 lc.net.name(),
-                now.saturating_sub(head.timestamp) / 60
+                now.saturating_sub(top.timestamp) / 60
             ),
         ));
     }
@@ -388,10 +410,11 @@ fn confirm_signed_chain(
         path,
         hash,
         finalized: fin.number,
-        head: head.number,
-        head_time: head.timestamp,
+        head: top.number,
+        head_time: top.timestamp,
         signers: f.signers,
         total_difficulty: None,
+        proposer: proposed_by,
     })
 }
 
@@ -858,7 +881,7 @@ impl Anchor {
                 }));
             }
             let c = confirm(self.client()?, number as u64, &v, now as u64)?;
-            Ok(json!({
+            let mut out = json!({
                 "ok": true,
                 "level": c.level,
                 "path": c.path,
@@ -868,7 +891,11 @@ impl Anchor {
                 "head": c.head,
                 "headTime": c.head_time,
                 "signers": c.signers,
-            }))
+            });
+            if let Some(p) = c.proposer {
+                out["proposer"] = json!(p);
+            }
+            Ok(out)
         })())
     }
 

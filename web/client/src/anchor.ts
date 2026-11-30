@@ -49,6 +49,11 @@ export interface AnchorsOptions {
   waitingMs?: number;
   /** How long a block newer than the signed head is waited for, in all (default 36000); then it is unverifiable (`anchor-waiting`). */
   anchorWaitMs?: number;
+  /**
+   * Ethereum's newest block: `proposer` (default) takes it signed by its slot's proposer as soon as
+   * Willow has it, where Willow serves that; `committee` waits for the sync committee to sign it.
+   */
+  ethereumHead?: 'proposer' | 'committee';
 }
 
 /** Light-client updates asked for at once (one per period; anchor-verify lc.rs `MAX_UPDATES`; BNB: one per epoch, bnb.rs). */
@@ -68,6 +73,16 @@ const WAITING_MS = 4000;
 const ANCHOR_WAIT_MS = 36_000;
 const ETHEREUM_SIGNED_SECS = 600;
 const L2_SIGNED_SECS = 3 * 3600;
+/** After an Ethereum block's slot starts, when its successor is due: the next slot, plus a block's usual arrival. */
+const NEXT_BLOCK_MS = 13_500;
+/** How long before a head is due its refresh starts, from a request (Ethereum's newest block by its proposer). */
+const PROPOSER_LEAD_MS = 1_000;
+/** Once a newer block is due, a check that found none stands this long. */
+const DUE_RECHECK_MS = 250;
+/** After a server sent no proposer anchor (or one that can't be checked here), how long the light client's head is used instead. */
+const PROPOSER_OFF_MS = 60_000;
+/** A refused anchor (a route's own refusal, such as a forwarder full for a moment) is asked again once, this much later. */
+const REFUSED_RETRY_MS = 150;
 
 /** The anchor's failure as the client's error: a verdict, or why the block can't be anchored. */
 export function anchorFailure(r: AnchorFailure, method?: string): Error {
@@ -84,6 +99,15 @@ export function anchorFailure(r: AnchorFailure, method?: string): Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** An ask of the proposer level that the route refused, or a proposer anchor this light client could not check: `cause`. */
+class ProposerUnusable extends Error {
+  constructor(readonly inner: unknown) {
+    super('no usable proposer anchor');
+  }
+}
+
+const isProposerAnswer = (reply: Reply) => (reply.value.result as { proof?: { kind?: unknown } } | null)?.proof?.kind === 'proposer';
+
 /** The anchor module failing to run: missing is unverifiable, anything else (a trap) fails closed. */
 function ran<T>(p: Promise<T>, method?: string): Promise<T> {
   return p.catch((e) => {
@@ -99,36 +123,42 @@ function ran<T>(p: Promise<T>, method?: string): Promise<T> {
  * anchor module and kept until its level expires.
  */
 export class Anchors {
-  private restored: Promise<void> | null = null;
+  private restored = new Map<string, Promise<void>>();
   // What each light client last kept (by keyOf): it changes only when that client catches up.
   private kept = new Map<string, string>();
   // One verify (and its catch-up) at a time: catch-up resets and advances the one light client.
   private lock: Promise<unknown> = Promise.resolve();
   private cache = new Lru<Anchored>(8192);
   private byNumber = new Lru<string>(8192);
-  private heads = new Map<string, { value: Anchored; at: number; started: number }>();
+  private heads = new Map<string, { value: Anchored; at: number; checked: number }>();
   private inflight = new Map<string, Promise<Anchored>>();
+  private proposerOffUntil = 0;
+  private proposerSeenAt = -Infinity;
 
   constructor(private readonly o: AnchorsOptions) {}
 
   private nowSec = () => Math.floor(this.o.nowMs() / 1000);
 
-  private restore(): Promise<void> {
-    this.restored ??= (async () => {
-      try {
-        await this.o.checkpointRoot();
-      } catch (e) {
-        // No start chosen yet (checkpoint.json or a beacon API failed): this request stops here; a later one restores.
-        this.restored = null;
-        throw e;
-      }
-      for (const lc of [undefined, 'sepolia', 'bnb', 'berachain'] as const) {
-        const saved = await Promise.resolve(this.o.storage?.get(keyOf(lc))).catch(() => null);
+  /** The light client `lc` kept from an earlier run, restored once, when a chain it anchors is first verified. */
+  private restore(lc: LightClientName | undefined): Promise<void> {
+    const k = keyOf(lc);
+    let p = this.restored.get(k);
+    if (!p) {
+      p = (async () => {
+        try {
+          await this.o.checkpointRoot(lc);
+        } catch (e) {
+          // No start chosen yet (checkpoint.json or a beacon API failed): this request stops here; a later one restores.
+          this.restored.delete(k);
+          throw e;
+        }
+        const saved = await Promise.resolve(this.o.storage?.get(k)).catch(() => null);
         // Kept data is verified again from the start; a failure only means starting over.
         if (saved) await this.o.backend.anchorRestore(saved, this.nowSec(), lc).catch(() => undefined);
-      }
-    })();
-    return this.restored;
+      })();
+      this.restored.set(k, p);
+    }
+    return p;
   }
 
   /**
@@ -172,7 +202,7 @@ export class Anchors {
   /** `Anchor.verify` of a `willow_getBlockAnchor` response body, fetching light-client data as it asks. */
   verify(chainId: number, number: number, hash: string, body: string, method?: string): Promise<AnchorVerified> {
     const run = async (): Promise<AnchorVerified> => {
-      await ran(this.restore(), method);
+      await ran(this.restore(lightClientOf(chainId)), method);
       let caughtUp = false;
       let refreshed = false;
       const key = keyOf(lightClientOf(chainId));
@@ -225,10 +255,10 @@ export class Anchors {
    * `waiting`: the light client signs block N only in slot N+1) is asked for again until
    * `anchorWaitMs` has passed, then it is unverifiable (`anchor-waiting`, -32099).
    */
-  async body(chainId: number, param: string, method?: string): Promise<Reply> {
+  async body(chainId: number, param: string, method?: string, proposer = false): Promise<Reply> {
     const started = Date.now();
     for (;;) {
-      const reply = await this.o.rpc(chainId, 'willow_getBlockAnchor', [param]);
+      const reply = await this.o.rpc(chainId, 'willow_getBlockAnchor', proposer ? [param, { proposer: true }] : [param]);
       const e = reply.value.error;
       if (!e) return reply;
       const data = e.data && typeof e.data === 'object' ? (e.data as { status?: unknown; retryAfterSeconds?: unknown }) : null;
@@ -269,6 +299,20 @@ export class Anchors {
     return a && a.expires > now && a.covers !== 'roots' ? a.hash : undefined;
   }
 
+  /** The newest block held for `chainId`, while it counts. */
+  held(chainId: number): Anchored | undefined {
+    const h = this.heads.get(`${chainId}:latest`)?.value;
+    return h && h.expires > this.o.nowMs() ? h : undefined;
+  }
+
+  /** The newest block, at least block `number` where the route has it: the held head, else a refresh. */
+  async headAtLeast(chainId: number, number: number, method?: string): Promise<Anchored> {
+    const h = this.held(chainId);
+    if (h && h.number >= number) return h;
+    const tag = L1_CHAINS.has(chainId) && this.o.minLevel !== 'signed' ? 'finalized' : 'latest';
+    return this.refreshHead(chainId, 'latest', tag, method, false);
+  }
+
   /** Whether block `number` has an anchor that still counts (any hash): no anchor need be fetched ahead. */
   known(chainId: number, number: number): boolean {
     const h = this.heads.get(`${chainId}:latest`);
@@ -278,8 +322,27 @@ export class Anchors {
     return !!a && a.expires > this.o.nowMs();
   }
 
-  /** The newest block (`latest`), or on Ethereum the finalized one, anchored at `minLevel` or above. */
-  head(chainId: number, which: 'latest' | 'finalized', force = false, method?: string): Promise<Anchored> {
+  /** Whether Ethereum's newest block is asked for signed by its proposer (where Willow serves it). */
+  private proposerOn(chainId: number): boolean {
+    return chainId === 1 && this.o.ethereumHead !== 'committee' && this.o.nowMs() >= this.proposerOffUntil;
+  }
+
+  /**
+   * When held head `h` is due for a newer one: on a route that serves Ethereum's newest block by
+   * its proposer, as the next slot's block arrives; otherwise `headMaxAgeMs` after it was fetched.
+   */
+  private due(chainId: number, which: 'latest' | 'finalized', h: { value: Anchored; at: number }): number {
+    const timed = which === 'latest' && this.proposerOn(chainId) && this.o.nowMs() - this.proposerSeenAt < PROPOSER_OFF_MS && h.value.time !== undefined;
+    return timed ? h.value.time! * 1000 + NEXT_BLOCK_MS : h.at + this.o.headMaxAgeMs(chainId);
+  }
+
+  /**
+   * The newest block (`latest`), or on Ethereum the finalized one, anchored at `minLevel` or above.
+   * A held head that still counts serves every request while its refresh runs: the refresh starts
+   * ahead of the head's due time, from a request, and a request waits for one only when a newer
+   * block is due and no check for it is under way or just done.
+   */
+  head(chainId: number, which: 'latest' | 'finalized', method?: string): Promise<Anchored> {
     // Ethereum's (and Sepolia's) newest block at "final" is its finalized one; an L2 has no tag
     // for a newer block above "signed".
     const tag = which === 'latest' && L1_CHAINS.has(chainId) && this.o.minLevel !== 'signed' ? 'finalized' : which;
@@ -289,28 +352,105 @@ export class Anchors {
     const key = `${chainId}:${which}`;
     const h = this.heads.get(key);
     const now = this.o.nowMs();
-    if (h && !force && now - h.at < this.o.headMaxAgeMs(chainId) && h.value.expires > now) return Promise.resolve(h.value);
-    // An eth_blockNumber burst shares one refresh.
-    if (h && force && now - h.started < 500 && h.value.expires > now) return Promise.resolve(h.value);
+    if (h && h.value.expires > now) {
+      const due = this.due(chainId, which, h);
+      const lead = due === h.at + this.o.headMaxAgeMs(chainId) ? this.o.headMaxAgeMs(chainId) / 2 : PROPOSER_LEAD_MS;
+      if (now < due) {
+        if (now >= due - lead) void this.refreshHead(chainId, which, tag, method, true);
+        return Promise.resolve(h.value);
+      }
+      // A slot with no block: checks slow down once the next one is well past due.
+      const recheck = now - due < 6000 ? DUE_RECHECK_MS : 4 * DUE_RECHECK_MS;
+      if (this.inflight.has(key) || now - h.checked < recheck) {
+        void this.refreshHead(chainId, which, tag, method, true);
+        return Promise.resolve(h.value);
+      }
+    }
+    return this.refreshHead(chainId, which, tag, method, false);
+  }
+
+  /** One refresh of a head at a time; a background one starts only past the recheck interval, and its failure is dropped. */
+  private refreshHead(chainId: number, which: 'latest' | 'finalized', tag: string, method: string | undefined, background: boolean): Promise<Anchored> {
+    const key = `${chainId}:${which}`;
     const running = this.inflight.get(key);
     if (running) return running;
-    const p = this.fetchHead(chainId, which, tag, method).finally(() => this.inflight.delete(key));
+    const h = this.heads.get(key);
+    if (background && h && this.o.nowMs() - h.checked < DUE_RECHECK_MS) return Promise.resolve(h.value);
+    const p = this.fetchHeadPatiently(chainId, which, tag, method).finally(() => this.inflight.delete(key));
     this.inflight.set(key, p);
+    if (background) p.catch(() => undefined);
     return p;
   }
 
+  /**
+   * A refusal of the newest block's anchor is no verdict: the held head while it is young
+   * (three times `headMaxAgeMs`), else one more ask.
+   */
+  private async fetchHeadPatiently(chainId: number, which: 'latest' | 'finalized', tag: string, method?: string): Promise<Anchored> {
+    try {
+      return await this.fetchHead(chainId, which, tag, method);
+    } catch (e) {
+      if (!(e instanceof WillowUnverifiableError) || e.data.kind !== 'anchor-refused') throw e;
+      const h = this.heads.get(`${chainId}:${which}`);
+      const now = this.o.nowMs();
+      if (h && h.value.expires > now && now - h.at < 3 * this.o.headMaxAgeMs(chainId)) {
+        h.checked = now;
+        return h.value;
+      }
+      await sleep(REFUSED_RETRY_MS);
+      return this.fetchHead(chainId, which, tag, method);
+    }
+  }
+
+  /**
+   * `willow_getBlockAnchor [n]`, on Ethereum asked of the proposer level for a block newer than
+   * the held head (the server goes on to its signed head when it has no proposer anchor).
+   */
+  blockBody(chainId: number, number: number, method?: string): Promise<Reply & { proposer?: boolean }> {
+    const held = this.heads.get(`${chainId}:latest`)?.value.number ?? -1;
+    const proposer = this.proposerOn(chainId) && number > held;
+    return this.body(chainId, toQuantity(number), method, proposer).then((r) => (proposer ? { ...r, proposer } : r));
+  }
+
+  /** The route served no proposer anchor, or one this light client can't check: its signed head for a while. */
+  private proposerOff(): void {
+    this.proposerOffUntil = this.o.nowMs() + PROPOSER_OFF_MS;
+  }
+
   private async fetchHead(chainId: number, which: 'latest' | 'finalized', tag: string, method?: string): Promise<Anchored> {
-    const started = this.o.nowMs();
-    const reply = await this.body(chainId, tag, method);
-    if (reply.value.error) throw this.refused(reply, `willow_getBlockAnchor ["${tag}"]`, method);
+    const proposer = tag === 'latest' && this.proposerOn(chainId);
+    try {
+      return await this.fetchHeadAs(chainId, which, tag, method, proposer);
+    } catch (e) {
+      // No proposer anchor here, or none this light client can check yet: its signed head instead.
+      if (!(e instanceof ProposerUnusable)) throw e;
+      this.proposerOff();
+      return this.fetchHeadAs(chainId, which, tag, method, false);
+    }
+  }
+
+  private async fetchHeadAs(chainId: number, which: 'latest' | 'finalized', tag: string, method: string | undefined, proposer: boolean): Promise<Anchored> {
+    const reply = await this.body(chainId, tag, method, proposer);
+    if (reply.value.error) {
+      const e = this.refused(reply, `willow_getBlockAnchor ["${tag}"]`, method);
+      throw proposer ? new ProposerUnusable(e) : e;
+    }
     const n = toNumber((reply.value.result as { blockNumber?: unknown } | null)?.blockNumber);
     if (n === null) throw new WillowVerificationError('anchor-malformed', `the anchor for "${tag}" names no block number`, method);
-    const r = await this.verify(chainId, n, ZERO_HASH, reply.text, method);
+    const r = await this.verify(chainId, n, ZERO_HASH, reply.text, method).catch((e) => {
+      throw e instanceof WillowUnverifiableError && isProposerAnswer(reply) ? new ProposerUnusable(e) : e;
+    });
     if (r.covers === 'roots') throw new WillowUnverifiableError('anchor-covers', `the newest block of chain ${chainId} Willow anchored is proven by its transactions and receipts roots, not its hash`, method);
     let time: number | undefined;
     if (L1_CHAINS.has(chainId)) {
-      // Ethereum's newest block is the signed head itself.
-      if (tag === 'latest' && r.path !== 'head') throw new WillowVerificationError('anchor-head', `"latest" was anchored by path ${r.path}, not the signed head`, method);
+      // Ethereum's newest block is the signed head itself, or a block its proposer signed on it.
+      if (tag === 'latest' && r.path !== 'head' && r.path !== 'proposer') {
+        throw new WillowVerificationError('anchor-head', `"latest" was anchored by path ${r.path}, not the signed head`, method);
+      }
+      // Never asked for (ethereumHead "committee"): the proposer level does not stand for the committee's.
+      if (r.path === 'proposer' && !proposer) {
+        throw new WillowUnverifiableError('anchor-level', 'the newest block came at the proposer level, which ethereumHead "committee" does not take', method);
+      }
       // "finalized" is the light client's finalized block, at level final.
       if (tag === 'finalized' && (r.level !== 'final' || r.finalized !== n)) {
         throw new WillowVerificationError('anchor-head', `"finalized" named block ${n}, but the light client's finalized block is ${String(r.finalized)}`, method);
@@ -327,7 +467,15 @@ export class Anchors {
     if (!atLeast(r.level, this.o.minLevel)) throw new WillowUnverifiableError('anchor-level', `the newest block is ${r.level}, below ${this.o.minLevel}`, method);
     const value: Anchored = { chainId, number: n, hash: String(r.hash).toLowerCase(), level: r.level, path: r.path, time, expires: this.expiry(chainId, r) };
     this.keep(value);
-    this.heads.set(`${chainId}:${which}`, { value, at: this.o.nowMs(), started });
+    const now = this.o.nowMs();
+    if (r.path === 'proposer') this.proposerSeenAt = now;
+    // The newest block never moves back (a route's signed head behind the proposer level).
+    const held = this.heads.get(`${chainId}:${which}`);
+    if (held && held.value.expires > now && held.value.number > value.number) {
+      held.at = held.checked = now;
+      return held.value;
+    }
+    this.heads.set(`${chainId}:${which}`, { value, at: now, checked: now });
     return value;
   }
 
@@ -350,14 +498,31 @@ export class Anchors {
     return p;
   }
 
-  private async fetchBlock(chainId: number, number: number, hash: string, prefetched: Promise<Reply> | undefined, method?: string): Promise<Anchored> {
+  private async fetchBlock(chainId: number, number: number, hash: string, prefetched: Promise<Reply & { proposer?: boolean }> | undefined, method?: string): Promise<Anchored> {
+    let retried = false;
     for (let attempt = 0; ; attempt++) {
-      const reply = attempt === 0 && prefetched ? await prefetched : await this.body(chainId, toQuantity(number), method);
+      let reply: Reply & { proposer?: boolean } = attempt === 0 && prefetched ? await prefetched : await this.blockBody(chainId, number, method);
+      // Asked of the proposer level where it is not served: asked again without.
+      if (reply.value.error && reply.proposer) {
+        this.proposerOff();
+        reply = await this.body(chainId, toQuantity(number), method);
+      }
+      // A route's own refusal is asked again once.
+      if (reply.value.error && !retried) {
+        retried = true;
+        await sleep(REFUSED_RETRY_MS);
+        reply = await this.blockBody(chainId, number, method);
+      }
       if (reply.value.error) throw this.refused(reply, `willow_getBlockAnchor [${number}]`, method);
       let r: AnchorVerified;
       try {
         r = await this.verify(chainId, number, hash, reply.text, method);
       } catch (e) {
+        // A proposer anchor this light client can't check yet: the block asked for again, of the signed head.
+        if (attempt === 0 && e instanceof WillowUnverifiableError && isProposerAnswer(reply)) {
+          this.proposerOff();
+          continue;
+        }
         // A stale signed head: refresh this chain's head, and ask once more.
         if (attempt === 0 && e instanceof WillowUnverifiableError && e.data.kind === 'anchor-stale-head') {
           this.heads.delete(`${chainId}:latest`);

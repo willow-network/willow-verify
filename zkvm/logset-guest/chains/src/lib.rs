@@ -106,10 +106,16 @@ pub const NITRO_CHAIN_IDS: [u64; 2] = [42161, 4663];
 
 
 
-pub const SERVED_OP_STACK_CHAIN_IDS: [u64; 13] = [
+pub const SERVED_OP_STACK_CHAIN_IDS: [u64; 16] = [
     1868, 7_777_777, 480, 11_155_420, 84_532, 1301, 763_373, CELO, X_LAYER, KATANA, OPBNB, MEGAETH,
-    MANTLE,
+    MANTLE, SWELLCHAIN, MODE, FRAXTAL,
 ];
+
+pub const SWELLCHAIN: u64 = 1923;
+
+pub const MODE: u64 = 34_443;
+
+pub const FRAXTAL: u64 = 252;
 
 
 
@@ -120,7 +126,11 @@ pub const MEGAETH: u64 = 4_326;
 pub const MANTLE: u64 = 5_000;
 
 
-pub const SERVED_NITRO_CHAIN_IDS: [u64; 3] = [421_614, 46_630, APECHAIN];
+pub const SERVED_NITRO_CHAIN_IDS: [u64; 5] = [421_614, 46_630, APECHAIN, PLUME, XAI];
+
+pub const PLUME: u64 = 98_866;
+
+pub const XAI: u64 = 660_279;
 
 pub const X_LAYER: u64 = 196;
 
@@ -130,6 +140,15 @@ pub const APECHAIN: u64 = 33_139;
 pub const MONAD: u64 = 143;
 
 pub const MONAD_TESTNET: u64 = 10_143;
+
+
+
+
+
+
+
+
+pub const SONIC: u64 = 146;
 
 pub const KATANA: u64 = 747_474;
 

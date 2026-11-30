@@ -114,6 +114,12 @@ pub fn served_header(chain_id: u64, h: &VerifiedHeader, body: &VerifiedBody) -> 
             logset_blockcheck::header::opbnb_milli_timestamp(x).map(q),
         );
     }
+    if logset_blockcheck::header::sonic(chain_id) {
+        put(
+            "timestampNano",
+            logset_blockcheck::header::sonic_timestamp_nano(x).map(q),
+        );
+    }
     if logset_blockcheck::header::zero_total_difficulty(chain_id) && x.difficulty.is_zero() {
         put("totalDifficulty", Some("0x0".into()));
     }
@@ -175,7 +181,10 @@ pub fn check_withdrawals(
             ))
         }
 
-        (Some(root), None) if logset_blockcheck::header::monad(chain_id) && root.0 == empty => {
+
+        (Some(root), None)
+            if logset_blockcheck::header::no_withdrawals_list(chain_id) && root.0 == empty =>
+        {
             return Ok(None)
         }
         (Some(_), None) => {

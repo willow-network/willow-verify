@@ -1,11 +1,11 @@
 import { Anchors, atLeast, L1_CHAINS, type Anchored, type Level } from './anchor.js';
 import { InlineBackend, isNoVerifier, lightClientOf, type AnchorStart, type Backend } from './backend.js';
-import { BEACON_APIS, BERA_COMET_APIS, chooseCheckpoint, chooseStarts, type BeraStart, type BnbStart, type Checkpoint } from './checkpoint.js';
+import { BEACON_APIS, BERA_COMET_APIS, chooseCheckpoint, chooseStarts, SHIPPED_CHECKPOINT, type BeraStart, type BnbStart, type Checkpoint } from './checkpoint.js';
 import { WillowRpcError, WillowUnverifiableError, WillowVerificationError } from './errors.js';
-import { hexToBytes, isAddress, isHash, keccakHex, sameHex, slotKey, toNumber, toQuantity } from './hex.js';
+import { hexToBytes, inBloom, isAddress, isHash, keccakHex, sameHex, slotKey, toNumber, toQuantity } from './hex.js';
 import { Batcher, MAX_BATCH, type Reply } from './http.js';
 import { Lru } from './lru.js';
-import { spawnWorker } from './platform.js';
+import { spawnNodeWorker, spawnWorker } from './platform.js';
 import { defaultStorage, isNode, type KeyValueStorage } from './storage.js';
 import { decodeSent } from './tx.js';
 import type {
@@ -24,7 +24,7 @@ import type {
   VerifierModules,
 } from './verifiers.js';
 import { packageModules } from './wasm.js';
-import { WorkerBackend } from './worker-rpc.js';
+import { PooledBackend } from './worker-rpc.js';
 
 export type { Level } from './anchor.js';
 
@@ -72,10 +72,32 @@ export interface WillowOptions {
   beaconApis?: string[] | false;
   /** Where the light client's committees are kept; default localStorage, or ~/.cache/willow-rpc in Node; false: nowhere. */
   storage?: KeyValueStorage | false;
-  /** Verify in a Web Worker; default true in browsers, false in Node. */
+  /**
+   * Verify off the main thread: Web Workers in browsers, worker threads in Node; default true
+   * (false when `verifiers` are passed in). The light client runs on a worker of its own.
+   */
   worker?: boolean;
-  /** Requests within this many ms go out as one batch; default 5. */
+  /** Workers for the other verifiers, besides the light client's; default 2 in Node, 1 in browsers. */
+  workers?: number;
+  /**
+   * Requests made in one turn of the event loop go out as one batch; with a number, those within
+   * that many ms. Default 0 (the same turn).
+   */
   batchWindowMs?: number;
+  /**
+   * Ethereum's newest block: `proposer` (default) takes it as soon as Willow has it, verified by
+   * its proposer's signature over a head the sync committee signed (level `signed`, like an L2's
+   * newest block by its sequencer), where the route serves that; `committee` waits for the sync
+   * committee's signature (it signs block N in slot N+1).
+   */
+  ethereumHead?: 'proposer' | 'committee';
+  /**
+   * eth_getLogs over more than 8 blocks (ranges proven by Willow's log proofs, which can take
+   * minutes for recent blocks): `unproven` (default) returns the server's eth_getLogs at once,
+   * marked `unverifiable` with kind `logs-range` in its event, whatever `unverifiable` says;
+   * `proven` asks for Willow's log proof and waits up to `logsTimeoutMs`.
+   */
+  longLogRanges?: 'unproven' | 'proven';
   /** The verifier modules; default the package's own wasm builds. */
   verifiers?: VerifierModules;
   fetch?: typeof fetch;
@@ -123,7 +145,7 @@ export interface WillowVerifier {
   close(): void;
 }
 
-export const VERSION = '0.3.1';
+export const VERSION = '0.4.1';
 const ORIGIN = 'https://api.willow.tech';
 const RPC_PATH = /^(.*\/rpc\/)(\d+)(\/.*)?$/;
 /** eth_getLogs over at most this many blocks goes by block-receipts proofs. */
@@ -143,6 +165,10 @@ export const BLOCK_FILTER_MAX = 2000;
 /** The filter methods served here, from the verified methods; the server knows none of their ids. */
 const LOCAL_FILTERS = new Set(['eth_newFilter', 'eth_newBlockFilter', 'eth_getFilterChanges', 'eth_getFilterLogs', 'eth_uninstallFilter']);
 const NITRO = new Set([42161, 4663, 421614, 46630, 33139]);
+/** Chains whose headers come as one proof (the fee-history proof without rewards: chains with fee rules). */
+const HEADER_CHAINS = new Set([1, 10, 8453, 130, 57073, 42161, 4663]);
+/** The most blocks below the newest a block is anchored through the headers between them, not by an anchor of its own. */
+export const HEADER_HOPS = 64;
 const PROOF_DOWNLOADS = 4;
 /** The chains whose traces are proven (trace-verify): Ethereum and Unichain. */
 const TRACED = new Set([1, 130]);
@@ -162,6 +188,7 @@ const BLOCK_HASH_LEAVES: Record<string, string[]> = {
   transaction: ['blockHash'],
   receipt: ['blockHash', 'logs[].blockHash'],
   blockReceipts: ['[].blockHash', '[].logs[].blockHash'],
+  receipts: ['[].blockHash', '[].logs[].blockHash'],
 };
 
 /** `v` without its `blockHash` fields, at any depth (a receipt's logs carry their own). */
@@ -320,6 +347,42 @@ export function traceFiltered(filter: Record<string, unknown>, blocks: unknown[]
   return out;
 }
 
+/**
+ * Whether a block whose `logsBloom` is `bloomHex` may hold a log `filter` matches: false only when
+ * the bloom proves it holds none (a bloom has no false negatives). An entry that can't be read
+ * keeps the block.
+ */
+export function bloomMayMatch(bloomHex: string, filter: Record<string, unknown>): boolean {
+  let bloom: Uint8Array;
+  try {
+    bloom = hexToBytes(bloomHex);
+  } catch {
+    return true;
+  }
+  if (bloom.length !== 256) return true;
+  const any = (list: unknown[]) => {
+    const vals = list.filter((x): x is string => typeof x === 'string');
+    if (vals.length !== list.length || !vals.length) return true;
+    return vals.some((v) => {
+      try {
+        return inBloom(bloom, hexToBytes(v));
+      } catch {
+        return true;
+      }
+    });
+  };
+  const a = filter.address;
+  if (a !== undefined && a !== null && !any(Array.isArray(a) ? a : [a])) return false;
+  const topics = filter.topics;
+  if (Array.isArray(topics)) {
+    for (const t of topics) {
+      if (t === null || t === undefined) continue;
+      if (!any(Array.isArray(t) ? t : [t])) return false;
+    }
+  }
+  return true;
+}
+
 function matches(log: any, filter: Record<string, unknown>): boolean {
   const a = filter.address;
   if (a !== undefined && a !== null) {
@@ -363,11 +426,21 @@ class Client implements WillowVerifier {
   private stateQueue = new Map<string, StateGroup>();
   private filters = new Map<string, Filter>();
   private filterIds = 0;
+  /** The verifier modules lack the client's log kinds, or the route serves no headers proof: the older paths. */
+  private oldLogKinds = false;
+  private noHeadersUntil = 0;
+  /** Blocks being anchored through the headers to the newest block (viaHeaders). */
+  private chaining = new Map<number, Promise<boolean>>();
+  /** Ethereum's block proofs kept for fee proofs, by hash, and the hashes by number. */
+  private feeBlocks = new Lru<{ header: string; blockHash: string }>(8, 32 << 20);
+  private feeByNumber = new Lru<string>(16);
 
   constructor(private readonly o: WillowOptions) {
     // The verifiers take a chain id as a u32: a larger one would be verified as another chain.
     if (!Number.isSafeInteger(o.chainId) || o.chainId <= 0 || o.chainId > 0xffffffff) throw new WillowRpcError(-32602, 'chainId must be a positive integer of at most 32 bits');
     if (o.minLevel && !['signed', 'committed', 'final'].includes(o.minLevel)) throw new Error('minLevel is signed, committed or final');
+    if (o.ethereumHead && !['proposer', 'committee'].includes(o.ethereumHead)) throw new Error('ethereumHead is proposer or committee');
+    if (o.longLogRanges && !['unproven', 'proven'].includes(o.longLogRanges)) throw new Error('longLogRanges is unproven or proven');
     if (o.unverifiable && !['throw', 'flag'].includes(o.unverifiable)) throw new Error('unverifiable is throw or flag');
     this.chainId = o.chainId;
     this.flagMode = o.unverifiable === 'flag';
@@ -377,25 +450,31 @@ class Client implements WillowVerifier {
     if (!lc) throw new Error('lightClientUrl is needed: url does not name a chain as /rpc/{chainId}/');
     this.lcUrl = lc;
     const fetchImpl = o.fetch ?? globalThis.fetch.bind(globalThis);
-    this.batcher = new Batcher({ fetch: fetchImpl, windowMs: o.batchWindowMs ?? 5, maxBatch: MAX_BATCH });
+    this.batcher = new Batcher({ fetch: fetchImpl, windowMs: o.batchWindowMs ?? 0, maxBatch: MAX_BATCH });
     const nowSec = () => Math.floor(this.now() / 1000);
     // Only a Berachain client uses Berachain's start: no other asks the CometBFT APIs. Browsers ask them too (both send
     // CORS headers): Berachain's start lasts a day, so checkpoint.json's is the one nearly every client starts from.
     const cometApis = lightClientOf(o.chainId) !== 'berachain' ? false : (o.cometApis ?? BERA_COMET_APIS);
+    // The one light client this chain is anchored by: only its start is ever read from checkpoint.json.
+    const ownLc = lightClientOf(o.chainId);
+    const need = ownLc ? [ownLc] : [];
     // The starts, chosen once; a failure stands for START_RETRY_MS (or until the clock goes back), then the next ask tries again.
     const checkpoint = () => {
       const since = this.checkpointFailedAt === null ? null : this.now() - this.checkpointFailedAt;
       if (since !== null && (since >= START_RETRY_MS || since < 0)) this.checkpoint = null;
       if (!this.checkpoint) {
         const p = Promise.all([
-          chooseCheckpoint({
-            checkpoint: o.checkpoint,
-            checkpointUrl: o.checkpointUrl,
-            beaconApis: o.beaconApis ?? (isNode() ? BEACON_APIS : false),
-            fetch: fetchImpl,
-            nowSec,
-          }),
-          chooseStarts({ sepolia: o.sepoliaCheckpoint, bnb: o.bnbStart, berachain: o.berachainStart, checkpointUrl: o.checkpointUrl, cometApis, fetch: fetchImpl, nowSec }),
+          // Ethereum's checkpoint matters only to a chain Ethereum's light client anchors; another's keeps the shipped one, unread.
+          ownLc
+            ? Promise.resolve(o.checkpoint ?? SHIPPED_CHECKPOINT)
+            : chooseCheckpoint({
+                checkpoint: o.checkpoint,
+                checkpointUrl: o.checkpointUrl,
+                beaconApis: o.beaconApis ?? (isNode() ? BEACON_APIS : false),
+                fetch: fetchImpl,
+                nowSec,
+              }),
+          chooseStarts({ sepolia: o.sepoliaCheckpoint, bnb: o.bnbStart, berachain: o.berachainStart, checkpointUrl: o.checkpointUrl, cometApis, need, fetch: fetchImpl, nowSec }),
         ]).then(([c, starts]) => ({ ...c, ...starts }));
         this.checkpoint = p;
         this.checkpointFailedAt = null;
@@ -415,7 +494,7 @@ class Client implements WillowVerifier {
       if (last !== undefined && t - last >= 0 && t - last < REFRESH_RETRY_MS) return false;
       this.startRefreshedAt.set(lc, t);
       const cur = await current();
-      const fresh = await chooseStarts({ sepolia: o.sepoliaCheckpoint, bnb: o.bnbStart, berachain: o.berachainStart, checkpointUrl: o.checkpointUrl, cometApis, after: cur, fetch: fetchImpl, nowSec });
+      const fresh = await chooseStarts({ sepolia: o.sepoliaCheckpoint, bnb: o.bnbStart, berachain: o.berachainStart, checkpointUrl: o.checkpointUrl, cometApis, after: cur, need: [lc], fetch: fetchImpl, nowSec });
       let start: unknown;
       if (lc === 'sepolia' && fresh.sepolia.slot > (cur.sepolia?.slot ?? -1)) start = fresh.sepolia;
       else if (lc === 'bnb' && fresh.bnb.number > (cur.bnb?.number ?? -1)) start = { number: fresh.bnb.number, hash: fresh.bnb.hash };
@@ -426,9 +505,11 @@ class Client implements WillowVerifier {
       this.newerStarts = { ...this.newerStarts, [lc]: fresh[lc] };
       return true;
     };
-    const worker = o.worker ?? (!isNode() && typeof Worker !== 'undefined' && !o.verifiers);
+    const worker = o.worker ?? (!o.verifiers && (isNode() || typeof Worker !== 'undefined'));
     if (worker && o.verifiers) throw new Error('verifiers are injected into this thread: pass worker: false');
-    this.backend = worker ? new WorkerBackend(spawnWorker() as any, current) : new InlineBackend(o.verifiers ?? packageModules(), current);
+    const inline = () => new InlineBackend(o.verifiers ?? packageModules(), current);
+    const spawn = isNode() ? spawnNodeWorker : async () => spawnWorker() as any;
+    this.backend = worker ? new PooledBackend(spawn, current, o.workers ?? (isNode() ? 2 : 1), inline) : inline();
     const storage = o.storage === false ? null : (o.storage ?? defaultStorage());
     this.anchors = new Anchors({
       backend: this.backend,
@@ -446,6 +527,7 @@ class Client implements WillowVerifier {
       nowMs: this.now,
       waitingMs: o.waitMs?.anchor,
       anchorWaitMs: o.anchorWaitMs,
+      ethereumHead: o.ethereumHead,
     });
   }
 
@@ -541,7 +623,7 @@ class Client implements WillowVerifier {
         call.status = 'local';
         return Promise.resolve([]);
       case 'eth_blockNumber':
-        return this.head(call, true).then((h) => toQuantity(h.number!));
+        return this.head(call).then((h) => toQuantity(h.number!));
       case 'eth_getBlockByNumber':
         return this.resolve(call, p[0]).then((at) => this.getBlock(call, at, p[1] === true));
       case 'eth_getBlockByHash':
@@ -576,9 +658,9 @@ class Client implements WillowVerifier {
       case 'eth_getTransactionByBlockHashAndIndex':
         return this.item(call, 'transaction', `${this.hashParam(p[0])}:${this.indexParam(p[1])}`, false);
       case 'eth_getTransactionByBlockNumberAndIndex':
-        return this.resolve(call, p[0]).then((at) => this.item(call, 'transaction', `${this.target(at)}:${this.indexParam(p[1])}`, false));
+        return this.resolve(call, p[0]).then((at) => this.item(call, 'transaction', `${this.target(at)}:${this.indexParam(p[1])}`, false, at));
       case 'eth_getBlockReceipts':
-        return this.resolve(call, p[0]).then((at) => this.item(call, 'blockReceipts', this.target(at), false));
+        return this.resolve(call, p[0]).then((at) => this.item(call, 'receipts', this.target(at), false, at));
       case 'eth_getLogs':
         return this.getLogs(call, p[0]);
       case 'debug_traceTransaction':
@@ -680,9 +762,9 @@ class Client implements WillowVerifier {
   }
 
   /** The chain's newest anchored block; under `flag`, the server's number when it can't be anchored. */
-  private async head(call: Call, force = false): Promise<Resolved> {
+  private async head(call: Call): Promise<Resolved> {
     try {
-      const h = await this.anchors.head(this.chainId, 'latest', force, call.method);
+      const h = await this.anchors.head(this.chainId, 'latest', call.method);
       call.anchored(h);
       return { number: h.number, hash: h.hash };
     } catch (e) {
@@ -703,7 +785,7 @@ class Client implements WillowVerifier {
     if (b === 'finalized' || b === 'safe') {
       if (L1_CHAINS.has(this.chainId)) {
         if (b === 'safe') throw new WillowRpcError(-32000, 'not found in this store: the "safe" block tag');
-        const f = await this.anchors.head(this.chainId, 'finalized', false, call.method);
+        const f = await this.anchors.head(this.chainId, 'finalized', call.method);
         call.anchored(f);
         return { number: f.number, hash: f.hash };
       }
@@ -735,6 +817,8 @@ class Client implements WillowVerifier {
    */
   private async anchor(call: Call, number: number, hash: string, prefetched?: Promise<Reply>, needs: Needs = 'hash'): Promise<Anchored | null> {
     try {
+      // Through the headers to the newest block, when that was asked for with the proof.
+      await this.chaining.get(number);
       const a = await this.anchors.block(this.chainId, number, hash, prefetched, call.method);
       if (a.covers === 'roots' && needs === 'hash') {
         throw new WillowUnverifiableError('anchor-covers', `block ${number} of chain ${this.chainId} is anchored by its transactions and receipts roots, not its hash: ${call.method} needs more of its header`, call.method);
@@ -752,9 +836,53 @@ class Client implements WillowVerifier {
   /** The anchor of block `n` asked for with its proof, when it is neither the head nor anchored. */
   private prefetch(at: Resolved): Promise<Reply> | undefined {
     if (at.hash || at.number === undefined || this.anchors.known(this.chainId, at.number)) return undefined;
-    const p = this.anchors.body(this.chainId, toQuantity(at.number));
+    if (this.viaHeaders(at.number)) return undefined;
+    const p = this.anchors.blockBody(this.chainId, at.number);
     p.catch(() => undefined);
     return p;
+  }
+
+  /**
+   * Block `n`, at most HEADER_HOPS below the newest anchored block, anchored through the headers
+   * from it to the newest (one headers proof, verified, linked by parent hashes): no anchor of its
+   * own. Resolves whether `n` is anchored now; a failure leaves it to its own anchor.
+   */
+  private viaHeaders(n: number): Promise<boolean> | undefined {
+    if (!HEADER_CHAINS.has(this.chainId) || this.now() < this.noHeadersUntil) return undefined;
+    const held = this.anchors.held(this.chainId);
+    if (held && held.number - n > HEADER_HOPS) return undefined;
+    let p = this.chaining.get(n);
+    if (p) return p;
+    p = (async () => {
+      const head = await this.anchors.headAtLeast(this.chainId, n);
+      if (head.number < n || head.number - n > HEADER_HOPS || head.covers === 'roots') return false;
+      if (head.number === n) return true;
+      const target = JSON.stringify([toQuantity(head.number - n + 1), toQuantity(head.number)]);
+      const req = await this.backend.itemRequest(this.chainId, 'headers', target);
+      if (!req.ok) return false;
+      const reply = await this.batcher.call(this.url, req.method, req.params);
+      if (reply.value.error) {
+        this.noHeadersUntil = this.now() + 5 * 60_000;
+        return false;
+      }
+      const v = await this.backend.itemVerify(this.chainId, 'headers', target, reply.text);
+      if (!v.ok) return false;
+      const hs = v.proven as { number: string; hash: string; parentHash: string }[];
+      const last = hs[hs.length - 1];
+      if (!Array.isArray(hs) || toNumber(hs[0]?.number) !== n || toNumber(last?.number) !== head.number || !sameHex(last.hash, head.hash)) return false;
+      for (let i = hs.length - 1; i > 0; i--) this.anchors.parent({ ...head, number: head.number - (hs.length - 1 - i), hash: hs[i].hash.toLowerCase() }, hs[i].parentHash);
+      return this.anchors.known(this.chainId, n);
+    })().catch(() => false);
+    this.chaining.set(n, p);
+    // Kept a minute, so requests at the block meanwhile wait for the same headers; the timer never keeps Node running.
+    const forget = () => (setTimeout(() => this.chaining.get(n) === p && this.chaining.delete(n), 60_000) as { unref?: () => void }).unref?.();
+    p.then(forget, forget);
+    return p;
+  }
+
+  /** A prefetched anchor of block `at`, for a proof that named block `number`: only the block it was asked for. */
+  private prefetchedFor(at: Resolved, prefetched: Promise<Reply> | undefined, number: number): Promise<Reply> | undefined {
+    return prefetched && at.number === number ? prefetched : undefined;
   }
 
   private async itemRequest(call: Call, kind: ItemKind, target: string): Promise<Requested> {
@@ -917,13 +1045,14 @@ class Client implements WillowVerifier {
   }
 
   /** A state read's outcome for one app request: refused, or verified and anchored. */
-  private async stateOf(call: Call, read: Promise<StateRead>): Promise<{ proven: StateProven; keys: string[] }> {
+  private async stateOf(call: Call, read: Promise<StateRead>, at?: Resolved, prefetched?: Promise<Reply>): Promise<{ proven: StateProven; keys: string[] }> {
     // A merged proof's failure is each request's, by its own method.
     const r = await this.verifierCall(call, read).catch((e) => {
       throw e instanceof WillowVerificationError && e.data.method !== call.method ? new WillowVerificationError(e.data.kind, e.data.detail, call.method) : e;
     });
     if ('error' in r) return this.refused(call, r.error);
-    await this.anchor(call, toNumber(r.v.report.block.number)!, r.v.report.block.hash);
+    const n = toNumber(r.v.report.block.number)!;
+    await this.anchor(call, n, r.v.report.block.hash, at ? this.prefetchedFor(at, prefetched, n) : undefined);
     return { proven: r.proven, keys: r.keys };
   }
 
@@ -940,11 +1069,13 @@ class Client implements WillowVerifier {
       }
     }
     const at = await this.resolve(call, blockArg);
+    // The block's anchor asked for with the proof, not after it.
+    const pre = this.prefetch(at);
     switch (call.method) {
       case 'eth_getBalance':
-        return (await this.stateOf(call, this.stateRead(call, address, at))).proven.eth_getBalance;
+        return (await this.stateOf(call, this.stateRead(call, address, at), at, pre)).proven.eth_getBalance;
       case 'eth_getTransactionCount': {
-        const nonce = (await this.stateOf(call, this.stateRead(call, address, at))).proven.eth_getTransactionCount;
+        const nonce = (await this.stateOf(call, this.stateRead(call, address, at), at, pre)).proven.eth_getTransactionCount;
         if (blockArg !== 'pending') return nonce;
         // The pending nonce is never the server's: the proven one, or past this client's own sends.
         const own = this.sent.get(address.toLowerCase());
@@ -953,7 +1084,7 @@ class Client implements WillowVerifier {
       case 'eth_getCode': {
         const hash = this.codeOf.get(address.toLowerCase());
         const cached = hash ? this.codes.get(hash) : undefined;
-        const { proven: p } = await this.stateOf(call, this.stateRead(call, address, at, undefined, cached === undefined));
+        const { proven: p } = await this.stateOf(call, this.stateRead(call, address, at, undefined, cached === undefined), at, pre);
         const codeHash = p.eth_getProof.codeHash.toLowerCase();
         if (codeHash === EMPTY_CODE_HASH) return '0x';
         if (p.eth_getCode) return p.eth_getCode;
@@ -965,7 +1096,7 @@ class Client implements WillowVerifier {
         return again.eth_getCode;
       }
       default: {
-        const { proven, keys } = await this.stateOf(call, this.stateRead(call, address, at, a1 as string));
+        const { proven, keys } = await this.stateOf(call, this.stateRead(call, address, at, a1 as string), at, pre);
         const i = keys.indexOf(slot!);
         const value = proven.eth_getStorageAt[i];
         if (i < 0 || typeof value !== 'string') throw new WillowVerificationError('slot', `slot ${String(a1)} is not in the proof`, call.method);
@@ -980,7 +1111,8 @@ class Client implements WillowVerifier {
       throw new WillowRpcError(-32602, 'expected an address and a list of storage keys');
     }
     const at = await this.resolve(call, b);
-    return structuredClone((await this.stateOf(call, this.proveState(call.method, address, at, keys as string[], false))).proven.eth_getProof);
+    const pre = this.prefetch(at);
+    return structuredClone((await this.stateOf(call, this.proveState(call.method, address, at, keys as string[], false), at, pre)).proven.eth_getProof);
   }
 
   // ---------- calls and estimates ----------
@@ -989,6 +1121,7 @@ class Client implements WillowVerifier {
     const [tx, b, ...rest] = call.params;
     if (!tx || typeof tx !== 'object' || Array.isArray(tx)) throw new WillowRpcError(-32602, 'expected a call object');
     const at = await this.resolve(call, b);
+    const pre = this.prefetch(at);
     // The caller's state and block overrides go with the proof request and are laid over its
     // witness here: they are the caller's own, never proven. The verifier refuses a chain, a call or
     // overrides it doesn't run (`unsupported`): those are the server's response, by the rules for
@@ -1011,7 +1144,8 @@ class Client implements WillowVerifier {
     const r = await (at.hash ? this.once(`${kind}:${at.hash}:${target}`, run) : run());
     if ('forward' in r) return this.forward(call);
     if ('error' in r) return this.refused(call, r.error!);
-    await this.anchor(call, toNumber(r.v.report.block.number)!, r.v.report.block.hash);
+    const n = toNumber(r.v.report.block.number)!;
+    await this.anchor(call, n, r.v.report.block.hash, this.prefetchedFor(at, pre, n));
     const out = r.v.proven as CallProven;
     if ('result' in out) return out.result;
     // A revert, halt or failed search, verified: the error the standard method sends.
@@ -1141,7 +1275,8 @@ class Client implements WillowVerifier {
     const at = await this.head(call);
     const target = this.target(at);
     // eth_gasPrice and eth_maxPriorityFeePerGas at one head share one proof; each call handles a refusal itself.
-    const r = await (at.hash ? this.once(`fees:${at.hash}`, () => this.fetchItem(call, 'fees', target)) : this.fetchItem(call, 'fees', target));
+    const proof = () => (this.chainId === 1 && at.hash && at.number !== undefined ? this.composedFees(call, at) : this.fetchItem(call, 'fees', target));
+    const r = await (at.hash ? this.once(`fees:${at.hash}`, proof) : proof());
     if ('error' in r) return this.refused(call, r.error);
     const v = r.v;
     call.leaves(v.report.unproven);
@@ -1154,6 +1289,54 @@ class Client implements WillowVerifier {
       throw new WillowRpcError(-32601, `the method eth_blobBaseFee is not available on chain ${this.chainId}: its blocks carry no blob gas`);
     }
     return f.eth_blobBaseFee;
+  }
+
+  /**
+   * Ethereum's fee proof at head `at` (its block and the three before it, in full), put together
+   * here from the blocks' own proofs: each block is fetched once, so a new head costs one block, not
+   * four. The verifier checks it as the server's; where that fails (a block kept from before a
+   * reorg), the server's fee proof.
+   */
+  private async composedFees(call: Call, at: Resolved): Promise<Awaited<ReturnType<Client['fetchItem']>>> {
+    const n = at.number!;
+    const want = [n - 3, n - 2, n - 1, n];
+    const got = await Promise.all(want.map((k) => this.feeBody(call, k === n ? at.hash : this.feeByNumber.get(String(k)), k)));
+    const bodies = got.filter((b): b is { header: string; blockHash: string } => b !== null);
+    if (bodies.length !== want.length) return this.fetchItem(call, 'fees', this.target(at));
+    const result = { chainId: '0x1', formula: 'willow-fee-v1', blockNumber: toQuantity(n), blockHash: at.hash, headers: bodies.map((b) => b.header), bodies };
+    try {
+      return { v: await this.verifyItem(call, 'fees', this.target(at), { text: JSON.stringify({ jsonrpc: '2.0', id: 1, result }), value: {} }) };
+    } catch (e) {
+      if (!(e instanceof WillowVerificationError)) throw e;
+      for (const k of want.slice(0, 3)) this.feeByNumber.delete(String(k));
+      return this.fetchItem(call, 'fees', this.target(at));
+    }
+  }
+
+  /** Block `number`'s proof (`willow_getBlockProof`), by its hash when known, kept for the next heads' fee proofs; null on a refusal. */
+  private async feeBody(call: Call, hash: string | undefined, number: number): Promise<{ header: string; blockHash: string } | null> {
+    const kept = hash ? (this.feeBlocks.get(hash) ?? this.blockProofOf(hash)) : undefined;
+    if (kept) return kept;
+    const req = await this.itemRequest(call, 'block', hash ?? toQuantity(number));
+    const reply = await this.batcher.call(this.url, req.method, req.params);
+    const b = reply.value.result as { header?: unknown; blockHash?: unknown } | null;
+    if (reply.value.error || !b || typeof b.header !== 'string' || typeof b.blockHash !== 'string') return null;
+    const h = b.blockHash.toLowerCase();
+    this.feeBlocks.set(h, b as { header: string; blockHash: string }, reply.text.length);
+    this.feeByNumber.set(String(number), h);
+    return b as { header: string; blockHash: string };
+  }
+
+  /** A block proof already verified for another request (eth_getBlockByNumber), by hash. */
+  private blockProofOf(hash: string): { header: string; blockHash: string } | undefined {
+    const e = this.blocks.get(hash);
+    if (!e) return undefined;
+    try {
+      const b = (JSON.parse(e.text) as { result?: { header?: unknown; blockHash?: unknown } }).result;
+      return b && typeof b.header === 'string' && typeof b.blockHash === 'string' ? (b as { header: string; blockHash: string }) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private async feeHistory(call: Call): Promise<unknown> {
@@ -1177,8 +1360,10 @@ class Client implements WillowVerifier {
     const parts = await Promise.all(
       chunks.map(async (c) => {
         const target = JSON.stringify([toQuantity(c.count), toQuantity(c.newest), percentiles]);
+        const pre = this.prefetch({ number: c.newest });
         const v = await this.proveItem(call, 'feeHistory', target);
-        await this.anchor(call, toNumber(v.report.block.number)!, v.report.block.hash);
+        const n = toNumber(v.report.block.number)!;
+        await this.anchor(call, n, v.report.block.hash, n === c.newest ? pre : undefined);
         const h = v.proven as FeeHistoryProven;
         if (toNumber(h.oldestBlock) !== c.newest - c.count + 1 || toNumber(v.report.block.number) !== c.newest) {
           throw new WillowVerificationError('wrong-range', `a fee-history proof for blocks ${c.newest - c.count + 1}-${c.newest} covers ${h.oldestBlock}-${v.report.block.number}`, call.method);
@@ -1241,8 +1426,17 @@ class Client implements WillowVerifier {
     return hash;
   }
 
-  private async item(call: Call, kind: ItemKind, target: string, nullWhenMissing: boolean): Promise<unknown> {
-    const req = await this.itemRequest(call, kind, target);
+  private async item(call: Call, kind: ItemKind, target: string, nullWhenMissing: boolean, at?: Resolved): Promise<unknown> {
+    const pre = at ? this.prefetch(at) : undefined;
+    let req: Requested;
+    try {
+      req = await this.itemRequest(call, kind, target);
+    } catch (e) {
+      // A verifier build without the client's own kinds: the standard one.
+      if (kind !== 'receipts' || !(e instanceof WillowVerificationError) || e.data.kind !== 'internal') throw e;
+      kind = 'blockReceipts';
+      req = await this.itemRequest(call, kind, target);
+    }
     const reply = await this.batcher.call(this.url, req.method, req.params);
     const e = reply.value.error;
     if (e) {
@@ -1259,7 +1453,8 @@ class Client implements WillowVerifier {
     }
     const v = await this.verifyItem(call, kind, target, reply);
     // Transactions and receipts are the roots': an anchor of the roots covers all but the block hash.
-    const a = await this.anchor(call, toNumber(v.report.block.number)!, v.report.block.hash, undefined, 'roots');
+    const n = toNumber(v.report.block.number)!;
+    const a = await this.anchor(call, n, v.report.block.hash, at ? this.prefetchedFor(at, pre, n) : undefined, 'roots');
     if (a?.covers !== 'roots') return v.proven;
     call.leaves(BLOCK_HASH_LEAVES[kind]);
     return withoutBlockHash(v.proven);
@@ -1288,18 +1483,68 @@ class Client implements WillowVerifier {
       for (let n = from.number!; n <= to.number!; n++) blocks.push(n === to.number && to.hash ? to : n === from.number && from.hash ? from : { number: n });
       return this.logsByReceipts(call, filter, blocks);
     }
+    if (this.o.longLogRanges !== 'proven') return this.unprovenLogs(call, filter, from.number!, to.number!);
     return this.logsByProof(call, filter, from.number!, to.number!);
+  }
+
+  /** A range over 8 blocks under `longLogRanges: "unproven"`: the server's eth_getLogs over the same blocks, marked. */
+  private async unprovenLogs(call: Call, filter: Record<string, unknown>, from: number, to: number): Promise<unknown[]> {
+    const f: Record<string, unknown> = { fromBlock: toQuantity(from), toBlock: toQuantity(to), ...Client.logFilter(filter) };
+    const r = await this.batcher.call(this.url, 'eth_getLogs', [f]);
+    if (r.value.error) {
+      call.status = 'refused';
+      throw this.rpcError(r.value.error);
+    }
+    if (!Array.isArray(r.value.result)) throw new WillowRpcError(-32603, 'eth_getLogs returned no list');
+    call.flag('logs-range', `${to - from + 1} blocks, over ${LOGS_BY_RECEIPTS}: the server's logs, unproven (longLogRanges: "proven" waits for Willow's log proof)`);
+    return r.value.result;
+  }
+
+  /** A filter's address and topics alone, as the proofs are read with them. */
+  private static logFilter(filter: Record<string, unknown>): Record<string, unknown> {
+    const f: Record<string, unknown> = {};
+    if (filter.address !== undefined && filter.address !== null) f.address = filter.address;
+    if (filter.topics !== undefined && filter.topics !== null) f.topics = filter.topics;
+    return f;
+  }
+
+  /**
+   * Block `target`'s logs `f` matches, from its block-receipts proof read for its logs alone (no
+   * transaction decoded); a verifier build without that kind reads the receipts.
+   */
+  private async blockLogs(call: Call, target: string, f: Record<string, unknown>): Promise<{ logs: unknown[]; v: ItemVerified }> {
+    if (!this.oldLogKinds) {
+      const t = JSON.stringify([target, f]);
+      try {
+        const v = await this.proveItem(call, 'blockLogs', t);
+        if (!Array.isArray(v.proven)) throw new WillowVerificationError('malformed', 'the proven logs are not a list', call.method);
+        return { logs: (v.proven as unknown[]).filter((l) => matches(l, f)), v };
+      } catch (e) {
+        if (!(e instanceof WillowVerificationError) || e.data.kind !== 'internal') throw e;
+        this.oldLogKinds = true;
+      }
+    }
+    const v = await this.proveItem(call, 'blockReceipts', target);
+    if (!Array.isArray(v.proven)) throw new WillowVerificationError('malformed', 'the proven receipts are not a list', call.method);
+    return { logs: (v.proven as { logs?: unknown[] }[]).flatMap((r) => r?.logs ?? []).filter((l) => matches(l, f)), v };
   }
 
   /**
    * Logs of consecutive blocks from their block-receipts proofs, asked for at once. When each
    * block's proven parent hash is the block below it, anchoring the newest anchors them all;
-   * otherwise (a verifier without `parentHash`) each is anchored, at once.
+   * otherwise (a verifier without `parentHash`) each is anchored, at once. Two blocks or more go
+   * by their headers first (`logsByBlooms`) where those are served.
    */
   private async logsByReceipts(call: Call, filter: Record<string, unknown>, blocks: Resolved[]): Promise<unknown[]> {
+    const f = Client.logFilter(filter);
+    if (blocks.length >= 2 && blocks.every((b) => b.number !== undefined)) {
+      const byBlooms = await this.logsByBlooms(call, f, blocks);
+      if (byBlooms) return byBlooms;
+    }
     const top = blocks.length - 1;
     const prefetched = this.prefetch(blocks[top]);
-    const verified = await Promise.all(blocks.map((at) => this.proveItem(call, 'blockReceipts', this.target(at))));
+    const results = await Promise.all(blocks.map((at) => this.blockLogs(call, this.target(at), f)));
+    const verified = results.map((r) => r.v);
     const named = verified.map((v) => ({ number: toNumber(v.report.block.number)!, hash: v.report.block.hash.toLowerCase(), parentHash: v.report.block.parentHash }));
     const linked = named.every((b, i) => i === top || (named[i + 1].number === b.number + 1 && typeof named[i + 1].parentHash === 'string' && named[i + 1].parentHash!.toLowerCase() === b.hash));
     const each = () => Promise.all(named.map((b, i) => this.anchor(call, b.number, b.hash, i === top ? prefetched : this.prefetch({ number: b.number }), 'roots')));
@@ -1315,13 +1560,47 @@ class Client implements WillowVerifier {
     } else {
       anchored = await each();
     }
-    const logs = verified.flatMap((v) => {
-      if (!Array.isArray(v.proven)) throw new WillowVerificationError('malformed', 'the proven receipts are not a list', call.method);
-      return (v.proven as { logs?: unknown[] }[]).flatMap((r) => r?.logs ?? []).filter((l) => matches(l, filter));
-    });
+    const logs = results.flatMap((r) => r.logs);
     if (!anchored.some((a) => a?.covers === 'roots')) return logs;
     call.leaves(['[].blockHash']);
     return logs.map(withoutBlockHash);
+  }
+
+  /**
+   * Logs of consecutive blocks by their headers first: one proof of the linked headers (the
+   * fee-history proof without rewards), the newest anchored and so all of them, then the receipts
+   * of only the blocks whose `logsBloom` may hold a match; a block the bloom rules out holds none.
+   * `null` where the headers are not served (a chain without fee rules, a key without them), or
+   * anchored by their roots alone: the receipts of every block then.
+   */
+  private async logsByBlooms(call: Call, f: Record<string, unknown>, blocks: Resolved[]): Promise<unknown[] | null> {
+    if (this.now() < this.noHeadersUntil) return null;
+    const top = blocks[blocks.length - 1];
+    const prefetched = this.prefetch(top);
+    let r: Awaited<ReturnType<Client['fetchItem']>>;
+    try {
+      r = await this.fetchItem(call, 'headers', JSON.stringify([toQuantity(blocks.length), toQuantity(top.number!)]));
+    } catch (e) {
+      if (!(e instanceof WillowVerificationError) || e.data.kind !== 'internal') throw e;
+      this.noHeadersUntil = Infinity;
+      return null;
+    }
+    // Not served on this route or plan: the receipts of every block, for a while.
+    if ('error' in r) {
+      this.noHeadersUntil = this.now() + 5 * 60_000;
+      return null;
+    }
+    const hs = r.v.proven as { number: string; hash: string; parentHash: string; logsBloom: string }[];
+    if (!Array.isArray(hs) || hs.length !== blocks.length || hs.some((h, i) => toNumber(h?.number) !== blocks[i].number || (blocks[i].hash && !sameHex(blocks[i].hash, h.hash)))) {
+      throw new WillowVerificationError('wrong-range', `the headers proven are not blocks ${blocks[0].number}-${top.number}`, call.method);
+    }
+    const newest = hs[hs.length - 1];
+    const a = await this.anchor(call, top.number!, newest.hash.toLowerCase(), prefetched);
+    if (a?.covers === 'roots') return null;
+    for (let i = hs.length - 1; a && i > 0; i--) this.anchors.parent({ ...a, number: blocks[i].number!, hash: hs[i].hash.toLowerCase() }, hs[i].parentHash);
+    const kept = hs.filter((h) => bloomMayMatch(h.logsBloom, f));
+    const results = await Promise.all(kept.map((h) => this.blockLogs(call, h.hash.toLowerCase(), f)));
+    return results.flatMap((x) => x.logs);
   }
 
   private async logsByProof(call: Call, filter: Record<string, unknown>, from: number, to: number): Promise<unknown[]> {

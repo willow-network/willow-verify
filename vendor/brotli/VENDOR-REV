@@ -1,0 +1,30 @@
+# What this tree is, and the one delta it carries against the crates.io release.
+# KEY=VALUE, one per line, '#' comments.
+
+CRATE=brotli
+VERSION=8.0.2
+SOURCE=https://static.crates.io/crates/brotli/brotli-8.0.2.crate
+SHA256=4bd8b9603c7aa97359dbd97ecf258968c95f3adddd6db2f7e7a5bef101c84560
+UPSTREAM=https://github.com/dropbox/rust-brotli (.cargo_vcs_info.json: 769efcbca153bfc4737f1986459da5d9d23368b8)
+LICENSE=BSD-3-Clause AND MIT (LICENSE.MIT as in the release; LICENSE.BSD-3-Clause, which the release leaves out,
+LICENSE=from the upstream tree at that commit)
+VENDORED_ON=2026-11-25
+RECIPE=tar -xzf brotli-8.0.2.crate && cp -R brotli-8.0.2 vendor/brotli, then DELTA 1
+RECIPE=and LICENSE.BSD-3-Clause from the upstream tree (git show 769efcbca153bfc4737f1986459da5d9d23368b8:LICENSE.BSD-3-Clause)
+USED_BY=willow-arb-exec, by path (crates/arb-exec/Cargo.toml): its L1 data size, in every workspace that builds it (the
+USED_BY=root's, state-verify, trace-verify, state-wasm, query-verify, willow-rpc) and in the verify page's wasm. The root
+USED_BY=workspace also has it as [patch.crates-io] (Cargo.toml), for compression-codecs (HTTP). willow-arb-exec still
+USED_BY=checks it on first use and refuses the sizes a build's brotli gets wrong (poster.rs, BAND_EXACT).
+USED_BY=crates.io: published as willow-brotli with willow-rpc's release (crates/willow-rpc/release/release.py).
+
+# DELTA 1: src/enc/compress_fragment_two_pass.rs, compress_specialization!:
+#   - let min_match = if $table_bits < 15 { 4 } else { 6 };
+#   + let min_match = if $table_bits <= 15 { 4 } else { 6 };
+# Google's encoder (c/enc/compress_fragment_two_pass.c, v1.1.0) bakes `(B <= 15) ? 4 : 6`. At quality 1 the
+# two-pass compressor's hash table is the smallest power of two >= the input (256 .. 2^17), so the crate's `<`
+# gave 2^15 tables (inputs of 16,385..32,768 bytes) min_match 6 where Google's has 4: a valid brotli stream, but
+# not Google's bytes, nor its length. Every other table size, and every other quality, is untouched. Nitro prices
+# a call's L1 data by the length of Google's output, so this delta is what lets willow-arb-exec price those sizes.
+# Upstream master still has `<` (checked 2026-11-25); the fix is proposed at
+# https://github.com/dropbox/rust-brotli/pull/286. When a release has it, bump and drop this tree.
+DELTA_COUNT=1

@@ -141,13 +141,17 @@ describe('light clients on their routes', () => {
     expect([...storage.m.keys()]).toEqual(['willow-rpc:light-client']);
   });
 
-  it("each light client's kept data is restored with its own name", async () => {
-    const { backend, calls } = scripted([ok()]);
+  it("each light client's kept data is restored with its own name, once, when a chain it anchors is first verified", async () => {
+    const { backend, calls } = scripted([ok(), ok(), ok()]);
     const storage = memory();
     storage.set('willow-rpc:light-client', '{}');
     storage.set('willow-rpc:light-client:bnb', '{}');
-    await anchors(backend, willow().rpc, storage).verify(56, 16, `0x${'11'.repeat(32)}`, '{}');
-    expect(calls).toEqual(['restore:ethereum', 'restore:bnb']);
+    const a = anchors(backend, willow().rpc, storage);
+    await a.verify(56, 16, `0x${'11'.repeat(32)}`, '{}');
+    expect(calls).toEqual(['restore:bnb']);
+    await a.verify(56, 17, `0x${'11'.repeat(32)}`, '{}');
+    await a.verify(1, 16, `0x${'11'.repeat(32)}`, '{}');
+    expect(calls).toEqual(['restore:bnb', 'restore:ethereum']);
   });
 
   it("BNB's newest block is served at minLevel final; an L2's is not", async () => {
@@ -223,6 +227,19 @@ describe("Berachain's start", () => {
     // Not a start, or older: the shipped one stays.
     const junk = await chooseStarts({ fetch: fetchWith({ berachain: { height: -1, hash: '0x12', time: 1 } }), nowSec: () => SHIPPED_STARTS.berachain.time + 7 * 3600, ...pinned() });
     expect(junk.berachain).toEqual(SHIPPED_STARTS.berachain);
+  });
+
+  it("is read from checkpoint.json only by a client whose chain Berachain's light client anchors", async () => {
+    let asked = 0;
+    const counting = (async () => (asked++, { json: async () => ({ berachain: newer }) })) as unknown as typeof fetch;
+    const old = () => SHIPPED_STARTS.berachain.time + 7 * 3600;
+    // A client of a chain on Ethereum's light client: every shipped start old, checkpoint.json never read.
+    const eth = await chooseStarts({ fetch: counting, nowSec: () => SHIPPED_STARTS.bnb.time + 8 * 86400, need: [] });
+    expect(asked).toBe(0);
+    expect(eth).toEqual(SHIPPED_STARTS);
+    const bera = await chooseStarts({ fetch: counting, nowSec: old, ...pinned(), need: ['berachain'] });
+    expect(asked).toBe(1);
+    expect(bera.berachain).toEqual(newer);
   });
 
   it("is checkpoint.json's only when a CometBFT API has its header hash and none another", async () => {
@@ -313,5 +330,149 @@ describe('a light client whose start aged out', () => {
       data: { kind: 'anchor-stale-checkpoint' },
     });
     expect(refreshed).toEqual([]);
+  });
+});
+
+/** An Anchors whose clock and rpc the test drives: `latest` anchors in turn from `heads`, each held until `release()` when `hold`. */
+function driven(heads: { number: number; path: string; time: number }[], o: { hold?: boolean; chainId?: number; fail?: (params: unknown[]) => boolean } = {}) {
+  let now = 1_000_000_000_000;
+  const asked: unknown[][] = [];
+  const waiting: (() => void)[] = [];
+  let i = 0;
+  const backend: Backend = {
+    ...scripted([]).backend,
+    anchorVerify: async (_c, n, _h, body) => {
+      const b = JSON.parse(body).result;
+      return { result: { ok: true, level: 'signed', path: b.path, hash: `0x${n.toString(16).padStart(64, '0')}`, matches: true, headTime: b.time, anchorTime: b.time, head: n }, saved: null };
+    },
+  };
+  const rpc = async (_chainId: number, method: string, params: unknown[]): Promise<Reply> => {
+    asked.push(params);
+    if (o.hold) await new Promise<void>((r) => waiting.push(r));
+    if (o.fail?.(params)) {
+      const value = { jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'no' } } as Reply['value'];
+      return { value, text: JSON.stringify(value) };
+    }
+    const h = heads[Math.min(i++, heads.length - 1)];
+    const value = { jsonrpc: '2.0', id: 1, result: { blockNumber: `0x${h.number.toString(16)}`, path: h.path, time: h.time } } as Reply['value'];
+    return { value, text: JSON.stringify(value) };
+  };
+  const a = new Anchors({
+    backend,
+    rpc,
+    storage: null,
+    checkpointRoot: async () => '0xethereum',
+    minLevel: 'signed',
+    headMaxAgeMs: (c) => (c === 1 ? 12_000 : 2_000),
+    maxHeadAgeSec: 600,
+    nowMs: () => now,
+  });
+  return {
+    a,
+    asked,
+    tick: (ms: number) => void (now += ms),
+    now: () => now,
+    release: () => waiting.splice(0).forEach((r) => r()),
+    hold: (h: boolean) => void (o.hold = h),
+  };
+}
+
+const settle = () => new Promise((r) => setImmediate(r));
+
+describe('the newest block, held while it refreshes', () => {
+  it("an L2's head serves every request while its refresh runs, which starts ahead of time", async () => {
+    const t0 = 1_000_000_000;
+    const d = driven([{ number: 10, path: 'sequencer', time: t0 }, { number: 12, path: 'sequencer', time: t0 + 2 }], {});
+    expect((await d.a.head(8453, 'latest')).number).toBe(10);
+    expect(d.asked).toHaveLength(1);
+    d.hold(true);
+    d.tick(500);
+    expect((await d.a.head(8453, 'latest')).number).toBe(10);
+    expect(d.asked).toHaveLength(1);
+    // Past half its age: the held head, and a refresh behind it.
+    d.tick(700);
+    expect((await d.a.head(8453, 'latest')).number).toBe(10);
+    expect(d.asked).toHaveLength(2);
+    // Past its age, the refresh still under way: the held head again, no second refresh.
+    d.tick(1_000);
+    expect((await d.a.head(8453, 'latest')).number).toBe(10);
+    expect(d.asked).toHaveLength(2);
+    d.release();
+    await settle();
+    expect((await d.a.head(8453, 'latest')).number).toBe(12);
+  });
+
+  it('the newest block never moves back', async () => {
+    const t0 = 1_000_000_000;
+    const d = driven([{ number: 10, path: 'sequencer', time: t0 }, { number: 9, path: 'sequencer', time: t0 }]);
+    expect((await d.a.head(130, 'latest')).number).toBe(10);
+    d.tick(2_500);
+    expect((await d.a.head(130, 'latest')).number).toBe(10);
+  });
+
+  it("Ethereum's newest block is asked of the proposer level, refreshed as the next slot's block is due", async () => {
+    const t0 = 1_000_000_000;
+    const d = driven([
+      { number: 100, path: 'proposer', time: t0 - 2 },
+      { number: 100, path: 'head', time: t0 - 2 },
+      { number: 101, path: 'proposer', time: t0 + 10 },
+    ]);
+    expect((await d.a.head(1, 'latest')).number).toBe(100);
+    expect(d.asked[0]).toEqual(['latest', { proposer: true }]);
+    // Before the next slot: the held head, no ask.
+    d.tick(9_000);
+    await d.a.head(1, 'latest');
+    expect(d.asked).toHaveLength(1);
+    // A second before the next block is due: a refresh behind the held head (the committee signed 100 by then).
+    d.tick(2_600);
+    expect((await d.a.head(1, 'latest')).number).toBe(100);
+    await settle();
+    expect(d.asked).toHaveLength(2);
+    // Due, and the last check long enough ago: the request waits for the newer block.
+    d.tick(1_000);
+    expect((await d.a.head(1, 'latest')).number).toBe(101);
+    expect(d.asked).toHaveLength(3);
+  });
+
+  it('a route without proposer anchors: the signed head, and no proposer ask for a while', async () => {
+    const t0 = 1_000_000_000;
+    const d = driven([{ number: 99, path: 'head', time: t0 - 14 }], { fail: (p) => p.length === 2 });
+    expect((await d.a.head(1, 'latest')).number).toBe(99);
+    expect(d.asked).toEqual([['latest', { proposer: true }], ['latest']]);
+    d.tick(13_000);
+    await d.a.head(1, 'latest');
+    expect(d.asked.at(-1)).toEqual(['latest']);
+    d.tick(61_000);
+    await d.a.head(1, 'latest');
+    expect(d.asked.at(-2)).toEqual(['latest', { proposer: true }]);
+  });
+
+  it('ethereumHead committee never asks the proposer level', async () => {
+    const t0 = 1_000_000_000;
+    const d = driven([{ number: 99, path: 'head', time: t0 - 14 }]);
+    (d.a as any).o.ethereumHead = 'committee';
+    await d.a.head(1, 'latest');
+    expect(d.asked).toEqual([['latest']]);
+  });
+});
+
+describe('a refused anchor', () => {
+  it("the newest block's: the held head while it is young, else asked again once", async () => {
+    const t0 = 1_000_000_000;
+    let refuse = 0;
+    const d = driven([{ number: 10, path: 'sequencer', time: t0 }, { number: 11, path: 'sequencer', time: t0 + 2 }], { fail: () => refuse-- > 0 });
+    expect((await d.a.head(8453, 'latest')).number).toBe(10);
+    // Due, refused: the held head (young), not an error.
+    d.tick(2_500);
+    refuse = 1;
+    expect((await d.a.head(8453, 'latest')).number).toBe(10);
+    // Old, refused once: asked again.
+    d.tick(10_000);
+    refuse = 1;
+    expect((await d.a.head(8453, 'latest')).number).toBe(11);
+    // Refused twice with nothing young held: the refusal.
+    const e = driven([{ number: 5, path: 'sequencer', time: t0 }], { fail: () => true });
+    await expect(e.a.head(8453, 'latest')).rejects.toMatchObject({ data: { kind: 'anchor-refused' } });
+    expect(e.asked).toHaveLength(2);
   });
 });

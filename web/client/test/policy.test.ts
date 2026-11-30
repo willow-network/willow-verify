@@ -133,8 +133,19 @@ describe('refusals and proofs not served', () => {
     expect(h.events.at(-1)).toMatchObject({ status: 'unverifiable', kind: 'anchor-refused', block: old });
   });
 
-  it('eth_getLogs over more than 8 blocks without log proofs is unverifiable', async () => {
+  it("eth_getLogs over more than 8 blocks: the server's logs at once, marked, whatever unverifiable says (longLogRanges unproven)", async () => {
     h = await on(1);
+    const served = [{ address: `0x${'ee'.repeat(20)}`, topics: [], data: '0x', blockNumber: toQuantity(ETH.number - 3), transactionIndex: '0x0', logIndex: '0x0' }];
+    h.world.intercept = (_c, m) => (m === 'eth_getLogs' ? { result: served } : m === 'willow_getLogsProof' ? { error: { code: -32601, message: 'never asked' } } : undefined);
+    expect(await h.client.request({ method: 'eth_getLogs', params: [{ fromBlock: toQuantity(ETH.number - 20), toBlock: 'latest' }] })).toEqual(served);
+    expect(h.events.at(-1)).toMatchObject({ method: 'eth_getLogs', status: 'unverifiable', kind: 'logs-range' });
+    const asked = h.world.log.flatMap((r) => r.items).filter((i) => i.method === 'eth_getLogs');
+    expect(asked.map((i) => i.params)).toEqual([[{ fromBlock: toQuantity(ETH.number - 20), toBlock: toQuantity(ETH.number) }]]);
+    expect(h.world.log.flatMap((r) => r.items).some((i) => i.method === 'willow_getLogsProof')).toBe(false);
+  });
+
+  it('eth_getLogs over more than 8 blocks without log proofs is unverifiable (longLogRanges proven)', async () => {
+    h = await on(1, 'throw', { longLogRanges: 'proven' });
     h.world.intercept = (_c, m) => (m === 'willow_getLogsProof' ? { error: { code: -32601, message: 'the method willow_getLogsProof is not available for this API key: its plan has no proofs' } } : undefined);
     await expect(h.client.request({ method: 'eth_getLogs', params: [{ fromBlock: toQuantity(ETH.number - 20), toBlock: 'latest' }] })).rejects.toMatchObject({ code: -32099, data: { kind: 'logs-range' } });
   });

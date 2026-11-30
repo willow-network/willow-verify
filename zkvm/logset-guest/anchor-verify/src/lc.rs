@@ -5,7 +5,7 @@
 
 
 
-use crate::bls::{fast_aggregate_verify, BlsFailure};
+use crate::bls::{committee_verify, BlsFailure, CommitteeCache};
 use crate::{Failure, Kind};
 use alloy_primitives::{keccak256, U256};
 use anchor_core::gindex::{finalized_root_gindex, next_sync_committee_gindex};
@@ -202,18 +202,18 @@ fn rejected(message: impl Into<String>) -> Failure {
     Failure::new(Kind::Rejected, message)
 }
 
-fn field<'a>(v: &'a Value, name: &str) -> Result<&'a Value, Failure> {
+pub(crate) fn field<'a>(v: &'a Value, name: &str) -> Result<&'a Value, Failure> {
     v.get(name).ok_or_else(|| bad(format!("no {name}")))
 }
 
-fn text<'a>(v: &'a Value, name: &str) -> Result<&'a str, Failure> {
+pub(crate) fn text<'a>(v: &'a Value, name: &str) -> Result<&'a str, Failure> {
     field(v, name)?
         .as_str()
         .ok_or_else(|| bad(format!("{name} is not a string")))
 }
 
 
-fn dec(v: &Value, name: &str) -> Result<u64, Failure> {
+pub(crate) fn dec(v: &Value, name: &str) -> Result<u64, Failure> {
     let s = text(v, name)?;
     if s.is_empty() || s.len() > 20 || !s.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad(format!("{name} is not a decimal number")));
@@ -229,13 +229,13 @@ pub fn bytes_of(s: &str, name: &str) -> Result<Vec<u8>, Failure> {
     hex::decode(h).map_err(|_| bad(format!("{name} is not hex")))
 }
 
-fn fixed<const N: usize>(v: &Value, name: &str) -> Result<[u8; N], Failure> {
+pub(crate) fn fixed<const N: usize>(v: &Value, name: &str) -> Result<[u8; N], Failure> {
     bytes_of(text(v, name)?, name)?
         .try_into()
         .map_err(|_| bad(format!("{name} is not {N} bytes")))
 }
 
-fn branch(v: &Value, name: &str, depth: usize) -> Result<Vec<Bytes32>, Failure> {
+pub(crate) fn branch(v: &Value, name: &str, depth: usize) -> Result<Vec<Bytes32>, Failure> {
     let list = field(v, name)?
         .as_array()
         .ok_or_else(|| bad(format!("{name} is not a list")))?;
@@ -269,7 +269,7 @@ pub struct Header {
 }
 
 impl Header {
-    fn parse(v: &Value) -> Result<Self, Failure> {
+    pub(crate) fn parse(v: &Value) -> Result<Self, Failure> {
         Ok(Header {
             slot: dec(v, "slot")?,
             proposer_index: dec(v, "proposer_index")?,
@@ -338,7 +338,7 @@ const PAYLOAD_FIELDS: [&str; 17] = [
 
 
 
-fn execution_root(fork: ForkVersion, v: &Value) -> Result<(Bytes32, Execution), Failure> {
+pub(crate) fn execution_root(fork: ForkVersion, v: &Value) -> Result<(Bytes32, Execution), Failure> {
     let m: &Map<String, Value> = v
         .as_object()
         .ok_or_else(|| bad("execution is not an object"))?;
@@ -419,7 +419,7 @@ fn fork_of(slot: u64) -> Result<ForkVersion, Failure> {
 }
 
 impl LcHeader {
-    fn parse(net: Network, v: &Value) -> Result<Self, Failure> {
+    pub(crate) fn parse(net: Network, v: &Value) -> Result<Self, Failure> {
         let beacon = Header::parse(field(v, "beacon")?)?;
         let Some(fork) = net.rules(beacon.slot)?.fork else {
             return Ok(LcHeader {
@@ -500,6 +500,8 @@ pub fn execution_from_rlp(rlp: &[u8]) -> Result<Execution, Failure> {
 pub struct Committee {
     pub pubkeys: Box<[[u8; 48]; SYNC_COMMITTEE_SIZE]>,
     pub aggregate: [u8; 48],
+
+    cache: std::sync::Arc<CommitteeCache>,
 }
 
 impl Committee {
@@ -520,6 +522,7 @@ impl Committee {
         Ok(Committee {
             pubkeys,
             aggregate: fixed(v, "aggregate_pubkey")?,
+            cache: std::sync::Arc::new(CommitteeCache::new(SYNC_COMMITTEE_SIZE)),
         })
     }
 
@@ -608,9 +611,18 @@ fn verify_signature(
         net.genesis_validators_root(),
     );
     let signing_root = compute_signing_root(&attested.root(), &domain);
-    fast_aggregate_verify(&committee.pubkeys[..], bits, signature, &signing_root).map_err(|e| {
+    committee_verify(
+        &committee.cache,
+        &committee.pubkeys[..],
+        &committee.aggregate,
+        bits,
+        signature,
+        &signing_root,
+    )
+    .map_err(|e| {
         rejected(match e {
             BlsFailure::InvalidPublicKey(i) => format!("committee key {i} is not a valid key"),
+            BlsFailure::InvalidAggregateKey => "the committee's aggregate key is not a valid key".into(),
             BlsFailure::InvalidSignature => "the signature is not a valid BLS signature".into(),
             BlsFailure::AggregateIsIdentity => "no signers".into(),
             BlsFailure::VerificationFailed => format!(

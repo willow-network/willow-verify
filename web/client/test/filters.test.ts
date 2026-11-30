@@ -91,7 +91,7 @@ describe('local filters', () => {
 
 describe('eth_getLogs over more than 8 blocks', () => {
   it('waits for the proof job, fetches the proofs alone, verifies, and anchors the last block', async () => {
-    const s = await synthetic(130);
+    const s = await synthetic(130, { longLogRanges: 'proven' });
     h = s.x;
     s.headTo(130);
     const filter = { fromBlock: toQuantity(110), toBlock: toQuantity(130), address: EMITTER };
@@ -116,7 +116,7 @@ describe('eth_getLogs over more than 8 blocks', () => {
   });
 
   it('a proof whose bytes are not the ones it names fails verification', async () => {
-    const s = await synthetic(130);
+    const s = await synthetic(130, { longLogRanges: 'proven' });
     h = s.x;
     s.headTo(130);
     const filter = { fromBlock: toQuantity(110), toBlock: toQuantity(130) };

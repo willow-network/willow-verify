@@ -25,8 +25,11 @@ describe('fee methods on every chain', () => {
       ]);
       expect(gas).toBe(f.verified.eth_gasPrice);
       expect(tip).toBe(f.verified.eth_maxPriorityFeePerGas);
-      // Both come from one fee proof at the head.
-      expect(methodsSent(h.world).filter((m) => m === 'willow_getFeeProof')).toHaveLength(1);
+      // Both come from one fee proof at the head: Ethereum's put together from its four blocks' proofs, each asked for once.
+      if (chainId === 1) {
+        expect(methodsSent(h.world).filter((m) => m === 'willow_getFeeProof')).toHaveLength(0);
+        expect(methodsSent(h.world).filter((m) => m === 'willow_getBlockProof')).toHaveLength(4);
+      } else expect(methodsSent(h.world).filter((m) => m === 'willow_getFeeProof')).toHaveLength(1);
       const blob = h.client.request({ method: 'eth_blobBaseFee' });
       if (f.verified.eth_blobBaseFee === null) await expect(blob).rejects.toMatchObject({ code: -32601 });
       else await expect(blob).resolves.toBe(f.verified.eth_blobBaseFee);
@@ -34,6 +37,28 @@ describe('fee methods on every chain', () => {
       if ([8453, 10, 130, 57073].includes(chainId)) expect(tip).toBe(f.node.responses.eth_maxPriorityFeePerGas);
     });
   }
+});
+
+describe("Ethereum's fee proof from its blocks", () => {
+  it('a later head asks for its own block alone; one Willow cannot put together falls back to the fee proof', async () => {
+    h = await harness({ chainId: 1 });
+    const w = h.world;
+    const f = fixture('fees/ethereum-26391511.fee.json');
+    // The head one block back: its fee proof's four blocks are served, and kept.
+    const bodies = f.result.bodies;
+    const prev = { number: parseInt(bodies[2].blockNumber, 16), hash: bodies[2].blockHash.toLowerCase() };
+    headAt(w, 1, prev);
+    await expect(h.client.request({ method: 'eth_gasPrice' })).rejects.toThrow();
+    w.log.length = 0;
+    // The head moves on: three blocks are kept, the new head's is the only one asked for.
+    headAt(w, 1, blockOf('ethereum-26391511.json'));
+    w.nowSec += 13;
+    w.heads.get(1)!.time = w.nowSec - 1;
+    expect(await h.client.request({ method: 'eth_gasPrice' })).toBe(f.verified.eth_gasPrice);
+    const sent = methodsSent(w);
+    expect(sent.filter((m) => m === 'willow_getBlockProof')).toHaveLength(1);
+    expect(sent.filter((m) => m === 'willow_getFeeProof')).toHaveLength(0);
+  });
 });
 
 describe('eth_feeHistory', () => {

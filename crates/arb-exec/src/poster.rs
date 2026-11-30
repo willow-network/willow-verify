@@ -139,7 +139,72 @@ pub fn brotli_len(input: &[u8], level: u32) -> Option<usize> {
 
 
 pub fn reproducible(len: usize, level: u32) -> bool {
-    level == 1 && !(16_385..=32_768).contains(&len)
+    level == 1 && (!BAND.contains(&len) || *BAND_EXACT)
+}
+
+
+
+pub const BAND: std::ops::RangeInclusive<usize> = 16_385..=32_768;
+
+
+pub(crate) const BAND_CHECKS: [(usize, u8, u64, usize); 3] = [
+    (16_385, 0, 14, 7_434),
+    (24_000, 2, 44, 878),
+    (32_768, 0, 23, 14_559),
+];
+
+
+pub static BAND_EXACT: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+    BAND_CHECKS
+        .iter()
+        .all(|&(len, kind, seed, want)| brotli_len(&probe(len, kind, seed), 1) == Some(want))
+});
+
+
+
+pub fn probe(len: usize, kind: u8, seed: u64) -> Vec<u8> {
+    let mut s = seed;
+    let mut next = move || {
+        s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = s;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let mut out: Vec<u8> = Vec::with_capacity(len + 68);
+    let mut call = [0u8; 68];
+    for c in call.chunks_mut(8) {
+        let w = next().to_le_bytes();
+        c.copy_from_slice(&w[..c.len()]);
+    }
+    let mut counter = 0u32;
+    while out.len() < len {
+        let r = next();
+        match kind {
+            1 => out.extend_from_slice(&r.to_le_bytes()),
+            2 => {
+                call[64..68].copy_from_slice(&counter.to_le_bytes());
+                counter = counter.wrapping_add(1);
+                out.extend_from_slice(&call);
+            }
+            _ => match r % 4 {
+                0 => out.extend_from_slice(&[0u8; 32]),
+                1 => {
+                    out.extend_from_slice(&[0u8; 12]);
+                    out.extend_from_slice(&next().to_le_bytes());
+                    out.extend_from_slice(&next().to_le_bytes());
+                    out.extend_from_slice(&next().to_le_bytes()[..4]);
+                }
+                2 => out.extend(std::iter::repeat_n(
+                    (r >> 8) as u8,
+                    ((r >> 16) % 64 + 1) as usize,
+                )),
+                _ => (0..4).for_each(|_| out.extend_from_slice(&next().to_le_bytes())),
+            },
+        }
+    }
+    out.truncate(len);
+    out
 }
 
 

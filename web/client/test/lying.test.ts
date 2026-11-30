@@ -64,7 +64,8 @@ describe('the lying server', () => {
         proxy.set(null);
         if (c.warm !== false) {
           await client.request({ method: 'eth_blockNumber' });
-          const seen = proxy.seen.get(`willow_getBlockAnchor ${JSON.stringify(['latest'])}`);
+          // Ethereum's head is asked of the proposer level, the L2s' plainly.
+          const seen = proxy.seen.get(`willow_getBlockAnchor ${JSON.stringify(c.chainId === 1 ? ['latest', { proposer: true }] : ['latest'])}`);
           if (seen?.length) anchorSeen.set(`${c.chainId}:latest`, seen.at(-1).result);
         }
         if (c.replayAfterSec) {

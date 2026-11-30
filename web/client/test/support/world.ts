@@ -172,6 +172,21 @@ export class World {
     };
     this.addProof([r.blockHash], entry);
     this.addProof([r.blockNumber], entry);
+    // Ethereum's fee bodies are block proofs: served as willow_getBlockProof too, for fee proofs the client puts together.
+    for (const body of f.chainId === 1 ? (r.bodies ?? []) : []) {
+      if (this.proofs.has(this.key(f.chainId, 'willow_getBlockProof', [body.blockHash]))) continue;
+      const bh = header(body.header);
+      const e: Entry = {
+        chainId: f.chainId,
+        kind: 'block',
+        method: 'willow_getBlockProof',
+        result: body,
+        proven: null,
+        report: { method: 'willow_getBlockProof', chainId: f.chainId, block: { number: body.blockNumber, hash: body.blockHash, timestamp: bh.timestamp, parentHash: bh.parentHash }, unproven: [] },
+      };
+      this.addProof([body.blockHash], e);
+      this.addProof([body.blockNumber], e);
+    }
   }
 
   /** A W1 fee-history fixture, by its recorded params. */

@@ -14,7 +14,7 @@ afterEach(async () => {
 const ETH = blockOf('ethereum-26391511.json');
 
 describe('the client', () => {
-  it('a block, a balance and the gas price at latest: one batch for the head, one for the three proofs', async () => {
+  it('a block, a balance and the gas price at latest: one batch for the head, one for the proofs (the fee proof from the blocks)', async () => {
     // Batching, on the mocks: the account is rebased onto the block (World.rebase), which only the
     // mock state verifier takes, and a real module's first load can outlast the 2 ms batch window.
     h = await harness({ chainId: 1, mocks: { items: 'mock', state: 'mock' } });
@@ -28,9 +28,10 @@ describe('the client', () => {
       h.client.request({ method: 'eth_gasPrice' }),
     ]);
     const batches = w.log.map((r) => r.items.map((i) => i.method).sort());
+    // Ethereum's fee proof is put together from the head's block proof (shared with the block's) and the three before it.
     expect(batches).toEqual([
       ['eth_chainId', 'willow_getBlockAnchor'],
-      ['willow_getBlockProof', 'willow_getFeeProof', 'willow_getStateProof'],
+      ['willow_getBlockProof', 'willow_getBlockProof', 'willow_getBlockProof', 'willow_getBlockProof', 'willow_getStateProof'],
     ]);
   });
 

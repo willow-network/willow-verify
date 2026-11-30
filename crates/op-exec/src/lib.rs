@@ -428,22 +428,24 @@ pub struct Measured {
 }
 
 
-pub fn measured(
-    state: &dyn State,
+struct Ready<'a> {
+    spec: OpSpecId,
+    cfg: CfgEnv<OpSpecId>,
+    block_env: BlockEnv,
+    db: CacheDB<Db<'a>>,
+    tx: OpTransaction<TxEnv>,
+}
+
+
+fn ready<'a>(
+    state: &'a dyn State,
     block: &Block,
     call: &Call,
     overrides: Overrides<'_>,
-) -> Measured {
-    let not_run = |outcome| Measured {
-        outcome,
-        used: 0,
-        peak: 0,
-        out_of_gas: false,
-        intrinsic: false,
-    };
+) -> Result<Ready<'a>, Outcome> {
     let spec = match spec(block.chain_id, block.timestamp) {
         Ok(spec) => spec,
-        Err(why) => return not_run(Outcome::Refused(why)),
+        Err(why) => return Err(Outcome::Refused(why)),
     };
     let mut cfg = CfgEnv::new()
         .with_chain_id(block.chain_id)
@@ -479,7 +481,7 @@ pub fn measured(
     );
     for (address, o) in overrides.state {
         if let Err(e) = apply_account(*address, o, &mut db) {
-            return not_run(Outcome::Internal(e));
+            return Err(Outcome::Internal(e));
         }
     }
     let price = call.price(block_env.basefee);
@@ -491,7 +493,7 @@ pub fn measured(
         .max_fee_per_gas
         .is_some_and(|cap| block_env.basefee > 0 && cap < u128::from(block_env.basefee))
     {
-        return not_run(Outcome::Invalid(invalid(
+        return Err(Outcome::Invalid(invalid(
             &InvalidTransaction::GasPriceLessThanBasefee,
         )));
     }
@@ -512,7 +514,7 @@ pub fn measured(
             .flatten()
             .map_or(U256::ZERO, |a| a.balance);
         let Some(left) = balance.checked_sub(call.value) else {
-            return not_run(Outcome::Invalid(invalid(
+            return Err(Outcome::Invalid(invalid(
                 &InvalidTransaction::LackOfFundForMaxFee {
                     fee: Box::new(call.value),
                     balance: Box::new(balance),
@@ -552,6 +554,32 @@ pub fn measured(
         enveloped_tx: Some(Bytes::new()),
         deposit: Default::default(),
     };
+    Ok(Ready {
+        spec,
+        cfg,
+        block_env,
+        db,
+        tx,
+    })
+}
+
+
+pub fn measured(
+    state: &dyn State,
+    block: &Block,
+    call: &Call,
+    overrides: Overrides<'_>,
+) -> Measured {
+    let Ready {
+        spec,
+        cfg,
+        block_env,
+        db,
+        tx,
+    } = match ready(state, block, call, overrides) {
+        Ok(r) => r,
+        Err(outcome) => return not_run(outcome),
+    };
     let mut evm = Context::op()
         .with_db(db)
         .with_block(block_env)
@@ -569,30 +597,110 @@ pub fn measured(
             let out_of_gas = matches!(&r.result, ExecutionResult::Halt {
                 reason: OpHaltReason::Base(HaltReason::OutOfGas(e)), ..
             } if *e != revm::context::result::OutOfGasError::InvalidOperand);
-            let outcome = match r.result {
-                ExecutionResult::Success { output, .. } => Outcome::Returned(match output {
-                    Output::Call(b) | Output::Create(b, _) => b,
-                }),
-                ExecutionResult::Revert { output, .. } => Outcome::Reverted(output),
-                ExecutionResult::Halt { reason, .. } => Outcome::Halted(halted(&reason)),
-            };
             Measured {
-                outcome,
+                outcome: outcome_of(r.result),
                 used,
                 peak,
                 out_of_gas,
                 intrinsic: false,
             }
         }
-        Err(EVMError::Database(Unreadable::BlockHash(n))) => not_run(Outcome::NoBlockHash(n)),
-        Err(EVMError::Database(e)) => not_run(Outcome::Internal(e.to_string())),
-        Err(EVMError::Transaction(OpTransactionError::Base(e))) => Measured {
+        Err(e) => not_run_for(e),
+    }
+}
+
+
+fn outcome_of(r: ExecutionResult<OpHaltReason>) -> Outcome {
+    match r {
+        ExecutionResult::Success { output, .. } => Outcome::Returned(match output {
+            Output::Call(b) | Output::Create(b, _) => b,
+        }),
+        ExecutionResult::Revert { output, .. } => Outcome::Reverted(output),
+        ExecutionResult::Halt { reason, .. } => Outcome::Halted(halted(&reason)),
+    }
+}
+
+
+fn not_run_for(e: EVMError<Unreadable, OpTransactionError>) -> Measured {
+    match e {
+        EVMError::Database(Unreadable::BlockHash(n)) => not_run(Outcome::NoBlockHash(n)),
+        EVMError::Database(e) => not_run(Outcome::Internal(e.to_string())),
+        EVMError::Transaction(OpTransactionError::Base(e)) => Measured {
             intrinsic: matches!(e, InvalidTransaction::CallGasCostMoreThanGasLimit { .. }),
             ..not_run(Outcome::Invalid(invalid(&e)))
         },
-        Err(e) => not_run(Outcome::Internal(e.to_string())),
+        e => not_run(Outcome::Internal(e.to_string())),
     }
 }
+
+
+fn not_run(outcome: Outcome) -> Measured {
+    Measured {
+        outcome,
+        used: 0,
+        peak: 0,
+        out_of_gas: false,
+        intrinsic: false,
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 fn apply_block(
@@ -702,6 +810,122 @@ fn apply_account(
     db.commit(AddressMap::from_iter([(address, account)]));
     Ok(())
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

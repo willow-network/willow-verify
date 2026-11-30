@@ -197,6 +197,76 @@ pub enum Asked {
     Fees(Block),
 
     FeeHistory(FeeHistoryRequest),
+
+
+    Logs(Block, LogFilter),
+
+
+    Receipts(Block),
+
+
+    Headers(FeeHistoryRequest),
+}
+
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LogFilter {
+
+    pub addresses: Vec<[u8; 20]>,
+
+    pub topics: Vec<Vec<[u8; 32]>>,
+}
+
+fn hex_of<const N: usize>(v: &Value, what: &str) -> Result<[u8; N], String> {
+    v.as_str()
+        .and_then(|s| s.strip_prefix("0x"))
+        .and_then(|h| hex::decode(h).ok())
+        .and_then(|b| b.try_into().ok())
+        .ok_or_else(|| format!("{what} {v} is not {N} bytes of 0x hex"))
+}
+
+impl LogFilter {
+
+    pub fn parse(v: &Value) -> Result<LogFilter, String> {
+        let mut f = LogFilter::default();
+        match v.get("address") {
+            None | Some(Value::Null) => {}
+            Some(Value::Array(list)) => {
+                for a in list {
+                    f.addresses.push(hex_of(a, "address")?);
+                }
+            }
+            Some(a) => f.addresses.push(hex_of(a, "address")?),
+        }
+        match v.get("topics") {
+            None | Some(Value::Null) => {}
+            Some(Value::Array(list)) => {
+                for t in list {
+                    f.topics.push(match t {
+                        Value::Null => vec![],
+                        Value::Array(any) if any.iter().any(Value::is_null) => vec![],
+                        Value::Array(any) => any
+                            .iter()
+                            .map(|x| hex_of(x, "topic"))
+                            .collect::<Result<_, _>>()?,
+                        x => vec![hex_of(x, "topic")?],
+                    });
+                }
+            }
+            Some(t) => return Err(format!("topics {t} is not a list")),
+        }
+        Ok(f)
+    }
+
+    pub fn matches(&self, address: &[u8; 20], topics: &[[u8; 32]]) -> bool {
+        (self.addresses.is_empty() || self.addresses.contains(address))
+            && self.topics.len() <= topics.len()
+            && self
+                .topics
+                .iter()
+                .zip(topics)
+                .all(|(any, t)| any.is_empty() || any.contains(t))
+    }
 }
 
 
@@ -219,6 +289,36 @@ pub fn asked(
             ))
         }
         "feeHistory" => fee_history_request(chain_id, target),
+        "blockLogs" => {
+            let shape = "block logs are asked as [block, {address, topics}]";
+            let p: Value = serde_json::from_str(target).map_err(|e| bad(format!("{shape}: {e}")))?;
+            let list = p
+                .as_array()
+                .filter(|l| l.len() == 2)
+                .ok_or_else(|| bad(shape.into()))?;
+            let b = parse_block(list[0].as_str().ok_or_else(|| bad(shape.into()))?).map_err(bad)?;
+            let f = LogFilter::parse(&list[1]).map_err(bad)?;
+            let (method, params) = request(&Subject::BlockReceipts(b));
+            Ok((Asked::Logs(b, f), method, params))
+        }
+        "receipts" => {
+            let b = parse_block(target).map_err(bad)?;
+            let (method, params) = request(&Subject::BlockReceipts(b));
+            Ok((Asked::Receipts(b), method, params))
+        }
+        "headers" => {
+            let shape = "headers are asked as [blockCount, newestBlock]";
+            let p: Value = serde_json::from_str(target).map_err(|e| bad(format!("{shape}: {e}")))?;
+            let list = p
+                .as_array()
+                .filter(|l| l.len() == 2)
+                .ok_or_else(|| bad(shape.into()))?;
+            let text = serde_json::to_string(&json!([list[0], list[1], []])).unwrap();
+            match fee_history_request(chain_id, &text)? {
+                (Asked::FeeHistory(req), method, params) => Ok((Asked::Headers(req), method, params)),
+                _ => Err(Failure::new(Kind::Internal, "headers asked as no fee history")),
+            }
+        }
         _ => {
             let s = subject(kind, target)?;
             let (method, params) = request(&s);
@@ -483,6 +583,9 @@ pub enum Checked {
     Items(Box<ItemOutcome>),
     Fees { fees: Fees, block: Named },
     FeeHistory { history: FeeHistory, block: Named },
+    Logs { block: Named, logs: Vec<Value>, count: usize },
+    Receipts { block: Named, receipts: Rendered, count: usize },
+    Headers { block: Named, headers: Vec<Value> },
 }
 
 
@@ -504,6 +607,62 @@ pub fn check(chain_id: u64, a: &Asked, response: &str) -> Result<Checked, Failur
             Ok(Checked::FeeHistory {
                 block: Named::newest(&p)?,
                 history,
+            })
+        }
+        Asked::Logs(b, filter) => {
+            let s = Subject::BlockReceipts(*b);
+            let p: BlockProof = result_of(response, request(&s).0)?;
+            let v = verify(&p, chain_id, &s).map_err(Failure::rejected)?;
+            let txs: Vec<&[u8]> = v.transactions.values().map(Vec::as_slice).collect();
+            let receipts: Vec<&[u8]> = v.receipts.values().map(Vec::as_slice).collect();
+            let logs = logset_blockproof::render::block_logs(
+                &v.context(),
+                v.block_hash,
+                &txs,
+                &receipts,
+                |l| filter.matches(&l.address, &l.topics),
+            )
+            .map_err(Failure::rejected)?;
+            Ok(Checked::Logs {
+                block: Named::of(&v),
+                count: v.receipts.len(),
+                logs,
+            })
+        }
+        Asked::Receipts(b) => {
+            let s = Subject::BlockReceipts(*b);
+            let p: BlockProof = result_of(response, request(&s).0)?;
+            let v = verify(&p, chain_id, &s).map_err(Failure::rejected)?;
+            let receipts = v.answer().map_err(Failure::rejected)?;
+            Ok(Checked::Receipts {
+                block: Named::of(&v),
+                count: v.receipts.len(),
+                receipts,
+            })
+        }
+        Asked::Headers(req) => {
+            let p: FeeProof = result_of(response, "willow_getFeeHistoryProof")?;
+            fees::verify_fee_history(&p, chain_id, req).map_err(Failure::rejected)?;
+            let internal = |m: String| Failure::new(Kind::Internal, m);
+            let headers = p
+                .headers
+                .iter()
+                .map(|text| {
+                    let rlp = hex::decode(text.strip_prefix("0x").unwrap_or(text))
+                        .map_err(|e| internal(format!("a verified header: {e}")))?;
+                    let h = decode_header(&rlp)
+                        .map_err(|e| internal(format!("a verified header: {e:#}")))?;
+                    Ok(json!({
+                        "number": format!("0x{:x}", h.number),
+                        "hash": format!("0x{}", hex::encode(logset_blockproof::keccak(&rlp))),
+                        "parentHash": format!("0x{}", hex::encode(h.parent_hash.0)),
+                        "logsBloom": format!("0x{}", hex::encode(h.logs_bloom.as_slice())),
+                    }))
+                })
+                .collect::<Result<Vec<_>, Failure>>()?;
+            Ok(Checked::Headers {
+                block: Named::newest(&p)?,
+                headers,
             })
         }
     }
@@ -545,6 +704,9 @@ impl Checked {
                 };
                 Ok(comparison_json(&compare(&mine, &json!({ which: answer }))))
             }
+            Checked::Logs { .. } | Checked::Receipts { .. } | Checked::Headers { .. } => Err(
+                Failure::new(Kind::Internal, format!("compare {which} of a client-only kind")),
+            ),
             Checked::FeeHistory { history, .. } => {
                 if which != "answer" {
                     return Err(Failure::new(Kind::Internal, format!("compare {which}")));
@@ -622,6 +784,24 @@ pub fn verified_json(chain_id: u64, r: &Result<Checked, Failure>) -> Value {
             "ok": true,
             "report": Checked::fee_report("willow_getFeeHistoryProof", chain_id, block),
             "proven": history.json(),
+        }),
+        Ok(Checked::Logs { block, logs, count }) => json!({
+            "ok": true,
+            "report": {"method": "willow_getBlockReceiptsProof", "chainId": chain_id,
+                "block": block.json(), "provenReceipts": count, "unproven": []},
+            "proven": logs,
+        }),
+        Ok(Checked::Receipts { block, receipts, count }) => json!({
+            "ok": true,
+            "report": {"method": "willow_getBlockReceiptsProof", "chainId": chain_id,
+                "block": block.json(), "provenReceipts": count, "unproven": receipts.unproven},
+            "proven": receipts.json,
+        }),
+        Ok(Checked::Headers { block, headers }) => json!({
+            "ok": true,
+            "report": {"method": "willow_getFeeHistoryProof", "chainId": chain_id,
+                "block": block.json(), "unproven": []},
+            "proven": headers,
         }),
         Err(f) => f.json(),
     }

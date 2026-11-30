@@ -692,6 +692,11 @@ impl<'a> View<'a> {
                 }
                 if let (Some(s), Some(da)) = (l1.da_footprint_gas_scalar, da) {
                     put(&mut o, "daFootprintGasScalar", q(u64::from(s)));
+                    let da = if deposit && deposits_report_no_da_footprint(ctx.chain_id) {
+                        0
+                    } else {
+                        da
+                    };
                     put(&mut o, "blobGasUsed", q(da));
                 }
             }
@@ -792,38 +797,38 @@ impl<'a> View<'a> {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+pub fn block_logs(
+    ctx: &Context,
+    hash: [u8; 32],
+    txs: &[&[u8]],
+    receipts: &[&[u8]],
+    keep: impl Fn(&Log) -> bool,
+) -> Result<Vec<Value>> {
+    ensure!(
+        hash == ctx.hash,
+        "the full-block record is for another block"
+    );
+    ensure!(
+        txs.len() == receipts.len(),
+        "a full-block record with {} transactions, {} receipts",
+        txs.len(),
+        receipts.len()
+    );
+    let millis = block_millis(ctx.chain_id, txs);
+    let (mut out, mut first) = (Vec::new(), 0u64);
+    for (i, r) in receipts.iter().enumerate() {
+        let logs = logs_from_value(r, ctx.chain_id).with_context(|| format!("receipt {i}"))?;
+        let mut tx_hash = None;
+        for (k, l) in logs.iter().enumerate() {
+            if keep(l) {
+                let h = *tx_hash.get_or_insert_with(|| alloy::primitives::keccak256(txs[i]).0);
+                out.push(log_json(ctx, millis, i, Some(h), Some(first + k as u64), l));
+            }
+        }
+        first += logs.len() as u64;
+    }
+    Ok(out)
+}
 
 
 
@@ -1006,6 +1011,55 @@ pub fn q(n: u64) -> String {
 pub fn qu(n: U256) -> String {
     format!("{n:#x}")
 }
+
+/// OP-stack chains whose own RPC reports a Jovian deposit receipt's `blobGasUsed` as `0x0`: a
+/// deposit has no DA footprint (Jovian spec), as op-reth reports it since
+/// ethereum-optimism/optimism commit 7b7f4394a (2026-11-19). Elsewhere the tier serves the
+/// footprint of the deposit's bytes, as the older op-reth those chains' RPCs run reports it
+/// (November 2026: Base, OP Mainnet, Zora, World Chain, Mode, Katana, Celo, X Layer).
+pub fn deposits_report_no_da_footprint(chain_id: u64) -> bool {
+    // Unichain, Unichain Sepolia, Soneium, Swellchain, Ink, Ink Sepolia and OP Sepolia.
+    matches!(
+        chain_id,
+        130 | 1301 | 1868 | 1923 | 57_073 | 763_373 | 11_155_420
+    )
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -169,3 +169,42 @@ function anchorsFor(w: World, url: string, checkpoint: { root: string; slot: num
   });
 }
 
+
+describe.skipIf(!VERIFY_DIST)("Ethereum's newest block at the proposer level, the real anchor module", () => {
+  const P = () => fixture('anchor-tags/proposer-1.json');
+  const world = (answer: unknown) => {
+    const f = P();
+    const w = new World();
+    w.nowSec = f.savedAt;
+    w.lightClient = { bootstrap: f.bootstrap, updates: f.updates };
+    w.realAnchors.set('1:latest', answer);
+    return { w, f };
+  };
+  const client = async (w: World, f: any, options: Record<string, unknown> = {}) => {
+    const { Anchor } = await realModule('anchor');
+    return harness({ chainId: 1, world: w, verifiers: { ...mockModules(w), anchor: async () => ({ Anchor }) }, options: { checkpoint: f.checkpoint, ...options } });
+  };
+
+  it("is the newest block: signed by its slot's proposer, on the head the committee signed", async () => {
+    const { w, f } = world(P().answer);
+    h = await client(w, f);
+    expect(await h.client.request({ method: 'eth_blockNumber' })).toBe(f.answer.blockNumber);
+    expect(h.events.at(-1)).toMatchObject({ status: 'verified', level: 'signed', block: { number: f.block } });
+    const asked = w.log.flatMap((r) => r.items).filter((i) => i.method === 'willow_getBlockAnchor').map((i) => i.params);
+    expect(asked).toEqual([['latest', { proposer: true }]]);
+  });
+
+  it("a signature that is not the proposer's is rejected, not taken for the committee's head", async () => {
+    const a = P().answer;
+    a.proof.signature = flip(a.proof.signature, 12);
+    const { w, f } = world(a);
+    h = await client(w, f);
+    await expect(h.client.request({ method: 'eth_blockNumber' })).rejects.toMatchObject({ code: -32098, data: { kind: 'anchor-rejected' } });
+  });
+
+  it('ethereumHead committee does not take it', async () => {
+    const { w, f } = world(P().answer);
+    h = await client(w, f, { ethereumHead: 'committee' });
+    await expect(h.client.request({ method: 'eth_blockNumber' })).rejects.toMatchObject({ code: -32099, data: { kind: 'anchor-level' } });
+  });
+});

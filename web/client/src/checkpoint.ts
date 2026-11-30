@@ -8,10 +8,10 @@ export interface Checkpoint {
 }
 
 /**
- * The package's starting point on Ethereum, set at each release from Willow's checkpoint.json.
+ * The package's starting point on Ethereum, set at each release by web/verify/checkpoint.py (checkpoint.json's rule).
  * Nothing rewrites this line; web/verify/build.sh and Willow's daily refresh move checkpoint.json.
  */
-export const SHIPPED_CHECKPOINT: Checkpoint = { root: '0x655955cfa7904a0e3fc1aee3f05028314c679e2ad62d1f210061e84c68347cc8', slot: 15630336 };
+export const SHIPPED_CHECKPOINT: Checkpoint = { root: '0x8ce91adf926506f33b740771dcff3e0064015ab71dfddb19e1681477663978f0', slot: 15728640 };
 
 /** The verifier refuses a starting point older than this (anchor-verify lc.rs `MAX_START_AGE_SECS`). */
 export const MAX_START_AGE_SECS = 30 * 24 * 3600;
@@ -150,6 +150,8 @@ export interface StartsOptions {
   cometApis?: string[] | false;
   /** The starts in use: checkpoint.json's are taken only when newer than these too (a running client's refresh). */
   after?: Partial<Starts>;
+  /** The light clients the client uses (default all): only theirs are replaced, so a client of another chain never reads checkpoint.json for them. */
+  need?: (keyof Starts)[];
   fetch: typeof fetch;
   nowSec: () => number;
 }
@@ -197,7 +199,12 @@ export async function chooseStarts(o: StartsOptions): Promise<Starts> {
   let sepolia = o.sepolia ?? SHIPPED_STARTS.sepolia;
   let bnb = o.bnb ?? SHIPPED_STARTS.bnb;
   let berachain = o.berachain ?? SHIPPED_STARTS.berachain;
-  if ((!o.sepolia && sepoliaOld(sepolia)) || (!o.bnb && bnbOld(bnb)) || (!o.berachain && beraOld(berachain))) {
+  const need = new Set(o.need ?? ['sepolia', 'bnb', 'berachain']);
+  if (
+    (need.has('sepolia') && !o.sepolia && sepoliaOld(sepolia)) ||
+    (need.has('bnb') && !o.bnb && bnbOld(bnb)) ||
+    (need.has('berachain') && !o.berachain && beraOld(berachain))
+  ) {
     let c: any = null;
     try {
       const r = await o.fetch(o.checkpointUrl ?? CHECKPOINT_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
@@ -205,11 +212,12 @@ export async function chooseStarts(o: StartsOptions): Promise<Starts> {
     } catch {
       c = null;
     }
-    if (!o.sepolia && isCheckpoint(c?.sepolia) && c.sepolia.slot > sepolia.slot) sepolia = { root: c.sepolia.root, slot: c.sepolia.slot };
-    if (!o.bnb && isBnbStart(c?.bnb) && c.bnb.number > bnb.number) bnb = { number: c.bnb.number, hash: c.bnb.hash, time: c.bnb.time };
+    if (need.has('sepolia') && !o.sepolia && isCheckpoint(c?.sepolia) && c.sepolia.slot > sepolia.slot) sepolia = { root: c.sepolia.root, slot: c.sepolia.slot };
+    if (need.has('bnb') && !o.bnb && isBnbStart(c?.bnb) && c.bnb.number > bnb.number) bnb = { number: c.bnb.number, hash: c.bnb.hash, time: c.bnb.time };
     const comet = o.cometApis || [];
     const after = o.after ?? {};
     if (
+      need.has('berachain') &&
       !o.berachain &&
       isBeraStart(c?.berachain) &&
       c.berachain.height > Math.max(berachain.height, after.berachain?.height ?? 0) &&

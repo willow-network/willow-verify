@@ -79,13 +79,24 @@ export function splitArray(text: string): string[] | null {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** `f` after every call this turn of the event loop has queued (and its promises settled): Node's setImmediate, else a timer of 0. */
+function nextTurn(f: () => void): () => void {
+  const si = (globalThis as { setImmediate?: (f: () => void) => unknown; clearImmediate?: (h: unknown) => void }).setImmediate;
+  if (si) {
+    const h = si(f);
+    return () => (globalThis as any).clearImmediate?.(h);
+  }
+  const t = setTimeout(f, 0);
+  return () => clearTimeout(t);
+}
+
 /**
  * JSON-RPC over HTTP, batched: calls made within `windowMs` of each other go out as one batch per
  * URL (at most `maxBatch` items), and identical calls in flight share one item.
  */
 export class Batcher {
   private queues = new Map<string, Entry[]>();
-  private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private timers = new Map<string, () => void>();
   private inflight = new Map<string, Promise<Reply>>();
   /** HTTP requests sent and items in them, for tests and benchmarks. */
   readonly sent: { url: string; items: number; bytes: number }[] = [];
@@ -101,7 +112,12 @@ export class Batcher {
       q.push({ method, params, resolve, reject });
       this.queues.set(url, q);
       if (q.length >= (this.o.maxBatch ?? MAX_BATCH)) this.flush(url);
-      else if (!this.timers.has(url)) this.timers.set(url, setTimeout(() => this.flush(url), this.o.windowMs));
+      else if (!this.timers.has(url)) {
+        if (this.o.windowMs > 0) {
+          const t = setTimeout(() => this.flush(url), this.o.windowMs);
+          this.timers.set(url, () => clearTimeout(t));
+        } else this.timers.set(url, nextTurn(() => this.flush(url)));
+      }
     });
     this.inflight.set(key, p);
     const done = () => {
@@ -130,8 +146,7 @@ export class Batcher {
   }
 
   private flush(url: string): void {
-    const t = this.timers.get(url);
-    if (t) clearTimeout(t);
+    this.timers.get(url)?.();
     this.timers.delete(url);
     const q = this.queues.get(url) ?? [];
     this.queues.delete(url);

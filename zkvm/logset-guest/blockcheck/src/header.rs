@@ -114,6 +114,11 @@ pub fn encode_with_trailing(h: &alloy::consensus::Header, trailing: &[Vec<u8>]) 
 
 
 fn core_rlp(rlp: &[u8]) -> Result<Vec<u8>> {
+    first_items_rlp(rlp, ALLOY_FIELDS)
+}
+
+
+fn first_items_rlp(rlp: &[u8], keep: usize) -> Result<Vec<u8>> {
     let (payload, total, is_list) = crate::receipts::rlp_item(rlp)?;
     ensure!(is_list, "header is not an RLP list");
     ensure!(
@@ -123,7 +128,7 @@ fn core_rlp(rlp: &[u8]) -> Result<Vec<u8>> {
     );
     let mut at = 0usize;
     let mut n = 0usize;
-    while at < payload.len() && n < ALLOY_FIELDS {
+    while at < payload.len() && n < keep {
         let (_, len, _) = crate::receipts::rlp_item(&payload[at..])?;
         at += len;
         n += 1;
@@ -164,6 +169,7 @@ const PARENT_HASH: usize = 0;
 const RECEIPTS_ROOT: usize = 5;
 const LOGS_BLOOM: usize = 6;
 const NUMBER: usize = 8;
+const BASE_FEE: usize = 15;
 
 
 pub fn decode_positional(rlp: &[u8]) -> Result<HeaderInfo> {
@@ -277,6 +283,46 @@ pub fn monad(chain_id: u64) -> bool {
 
 
 
+
+
+pub fn sonic(chain_id: u64) -> bool {
+    chain_id == logset_chains::SONIC
+}
+
+
+
+
+pub fn no_withdrawals_list(chain_id: u64) -> bool {
+    monad(chain_id) || sonic(chain_id)
+}
+
+
+
+
+
+
+
+
+pub fn sonic_timestamp_nano(h: &alloy::consensus::Header) -> Option<u64> {
+    let b = h.extra_data.get(..4)?;
+    let ns = u64::from(u32::from_be_bytes(b.try_into().expect("4 bytes")));
+    (ns < 1_000_000_000)
+        .then(|| h.timestamp.checked_mul(1_000_000_000)?.checked_add(ns))
+        .flatten()
+}
+
+
+
+
+pub fn size_header_rlp(chain_id: u64, rlp: &[u8]) -> Result<std::borrow::Cow<'_, [u8]>> {
+    if !sonic(chain_id) {
+        return Ok(std::borrow::Cow::Borrowed(rlp));
+    }
+    Ok(std::borrow::Cow::Owned(first_items_rlp(rlp, BASE_FEE + 1)?))
+}
+
+
+
 pub fn opbnb(chain_id: u64) -> bool {
     chain_id == logset_chains::OPBNB
 }
@@ -302,7 +348,7 @@ pub fn mantle(chain_id: u64) -> bool {
 
 
 pub fn zero_total_difficulty(chain_id: u64) -> bool {
-    monad(chain_id) || opbnb(chain_id)
+    monad(chain_id) || opbnb(chain_id) || sonic(chain_id)
 }
 
 

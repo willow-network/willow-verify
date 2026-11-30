@@ -82,7 +82,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | block-buffer | 0.9.0 | MIT OR Apache-2.0 | anchor |
 | bls12_381 | 0.7.1 | MIT/Apache-2.0 | openvm |
 | bls12_381 | 0.8.0 | MIT/Apache-2.0 | anchor |
-| brotli | 8.0.4 | BSD-3-Clause AND MIT | state |
+| brotli | 8.0.2 | BSD-3-Clause AND MIT | state |
 | brotli-decompressor | 5.0.3 | BSD-3-Clause/MIT | state |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | openvm, verifier |
 | byteorder | 1.5.0 | Unlicense OR MIT | openvm, stellar, verifier |
@@ -3807,14 +3807,15 @@ Authors: Sean Bowe <ewillbefull@gmail.com>, Jack Grigg <thestr4d@gmail.com>.
 
 `LICENSE-MIT` (bls12_381 0.8.0): the same text as `LICENSE-MIT` (adler2 2.0.1) above.
 
-## brotli 8.0.4
+## brotli 8.0.2
 
 License: BSD-3-Clause AND MIT. Source: https://github.com/dropbox/rust-brotli
+Kept in the repository as `vendor/brotli`, with the changes its `VENDOR-REV` lists.
 Authors: Daniel Reiter Horn <danielrh@dropbox.com>, The Brotli Authors.
 
-`LICENSE.BSD-3-Clause` (brotli 8.0.4): the same text as `LICENSE` (alloc-no-stdlib 2.0.4) above.
+`LICENSE.BSD-3-Clause` (brotli 8.0.2): the same text as `LICENSE` (alloc-no-stdlib 2.0.4) above.
 
-`LICENSE.MIT` (brotli 8.0.4):
+`LICENSE.MIT` (brotli 8.0.2):
 
     Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
 

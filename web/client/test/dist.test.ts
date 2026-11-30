@@ -60,4 +60,21 @@ describe.skipIf(!built)('the built package', () => {
     expect(await v.request({ method: 'eth_blockNumber' })).toBe(tag('latest-1').response.result.blockNumber);
     v.close();
   });
+
+  // The package's own wasm (wasm/, as packed): the default backend, worker threads, in both builds.
+  const packed = existsSync(join(ROOT, 'wasm/anchor_bg.wasm'));
+  for (const kind of ['esm', 'cjs'] as const) {
+    it.skipIf(!packed)(`${kind === 'esm' ? 'ES modules' : 'CommonJS'}: by default the verifiers run on worker threads, the light client on its own`, async () => {
+      const core = kind === 'esm' ? await import(pathToFileURL(join(ROOT, 'dist/esm/index.js')).href) : require(join(ROOT, 'dist/cjs/index.js'));
+      const w = new World();
+      const tag = (n: string) => fixture(`anchor-tags/${n}.json`);
+      w.nowSec = tag('latest-1').savedAt;
+      w.lightClient = { bootstrap: tag('bootstrap'), updates: tag('updates') };
+      w.realAnchors.set('1:latest', tag('latest-1').response.result);
+      server = await serve(w);
+      const v = core.createVerifier({ chainId: 1, url: server.url(1), storage: false, checkpoint: tag('checkpoint'), now: () => w.nowSec * 1000 });
+      expect(await v.request({ method: 'eth_blockNumber' })).toBe(tag('latest-1').response.result.blockNumber);
+      v.close();
+    });
+  }
 });

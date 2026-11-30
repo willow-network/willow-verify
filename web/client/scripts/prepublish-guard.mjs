@@ -7,7 +7,7 @@
 //     web/verify/publish.sh or web/verify/public-repo (Willow's repository always has them; the export
 //     never does).
 // (b) dist/ is built again here (scripts/build.mjs) from the exported src/, and every file npm would pack
-//     (`npm pack --dry-run --json`) is on the allowlist: package.json, README.md, LICENSE,
+//     (`npm pack --dry-run --json`) is on the allowlist: package.json, README.md, CHANGELOG.md, LICENSE,
 //     THIRD-PARTY-NOTICES.md and THIRD-PARTY-LICENSES.md as exported, dist/ for the exported src/, and wasm/
 //     modules whose crate the export holds.
 // (c) No packed file contains what publish.sh's DENY pattern matches. The pattern is read from
@@ -114,7 +114,7 @@ function packed() {
 }
 
 function allowlist(files) {
-  const allowed = new Set(['package.json', 'README.md', 'LICENSE', NOTICES, WASM_LICENSES, 'dist/esm/package.json', 'dist/cjs/package.json']);
+  const allowed = new Set(['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', NOTICES, WASM_LICENSES, 'dist/esm/package.json', 'dist/cjs/package.json']);
   for (const path of files.keys()) {
     if (!path.startsWith(AT)) continue;
     const p = path.slice(AT.length);

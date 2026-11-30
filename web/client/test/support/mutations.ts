@@ -83,7 +83,22 @@ export function cases(): Case[] {
   });
 
   // ---- willow_getFeeProof and willow_getFeeHistoryProof (I4) ----
-  const fee = (name: string, f: (r: any) => boolean | void, kind: string) => add({ name: `fees: ${name}`, chainId: 1, head: 'w1', ask: (c) => c.request({ method: 'eth_gasPrice' }), mutation: on('willow_getFeeProof', f), expect: V(kind) });
+  // Ethereum's fee proof is put together from its blocks' proofs; with the blocks before the head refused, the client asks for the server's.
+  const noBlocksBehind: Mutation['item'] = (resp, req) =>
+    req.method === 'willow_getBlockProof' && typeof req.params[0] === 'string' && (req.params[0] as string).length < 66 && ((resp.error = { code: -32000, message: 'not found in this store: no block proof here' }), delete resp.result, true);
+  const feeProof = (f: (r: any) => boolean | void): Mutation => {
+    const m = on('willow_getFeeProof', f);
+    return { name: m.name, item: (resp, req) => noBlocksBehind!(resp, req) || m.item!(resp, req) };
+  };
+  const fee = (name: string, f: (r: any) => boolean | void, kind: string) => add({ name: `fees: ${name}`, chainId: 1, head: 'w1', ask: (c) => c.request({ method: 'eth_gasPrice' }), mutation: feeProof(f), expect: V(kind) });
+  add({
+    name: "fees: a block of Ethereum's four changed (the client's own fee proof fails; the server's is asked for and verified)",
+    chainId: 1,
+    head: 'w1',
+    ask: (c) => c.request({ method: 'eth_gasPrice' }),
+    mutation: on('willow_getBlockProof', (r, req) => typeof req.params[0] === 'string' && (req.params[0] as string).length < 66 && void (r.transactions[0] = flip(r.transactions[0], 30))),
+    expect: { outcome: 'values', check: (v) => v === fixture('fees/ethereum-26391511.fee.json').verified.eth_gasPrice },
+  });
   fee('another formula', (r) => void (r.formula = 'willow-fee-v2'), 'unknown-formula');
   fee('chainId', (r) => void (r.chainId = '0xa'), 'wrong-chain');
   fee('blockHash', (r) => void (r.blockHash = flip(r.blockHash)), 'header');
