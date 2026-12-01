@@ -6,6 +6,7 @@
 
 
 
+
 mod exec;
 mod ops;
 pub mod poster;
@@ -62,7 +63,7 @@ pub const NODE_INTERFACES: [Address; 2] = [
 
 
 pub fn rules(arbos_version: u64) -> Option<revm::primitives::hardfork::SpecId> {
-    (arbos_version == 61).then_some(revm::primitives::hardfork::SpecId::OSAKA)
+    matches!(arbos_version, 51 | 61).then_some(revm::primitives::hardfork::SpecId::OSAKA)
 }
 
 

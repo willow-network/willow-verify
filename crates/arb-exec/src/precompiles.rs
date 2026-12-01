@@ -5,15 +5,17 @@
 
 
 
+
+
 use crate::exec::{arbos_word, fail, refuse, NitroCtx};
 use crate::state::{low160, low64, signed, SLOTS};
 use alloy_primitives::{hex, Address, Bytes, U256};
-use revm::context::LocalContextTr;
 use revm::context_interface::JournalTr;
 use revm::handler::{EthPrecompiles, PrecompileProvider};
-use revm::interpreter::{CallInput, Gas, InputsImpl, InstructionResult, InterpreterResult};
+use revm::interpreter::{CallInputs, Gas, InstructionResult, InterpreterResult};
 use revm::precompile::{PrecompileSpecId, Precompiles};
 use revm::primitives::hardfork::SpecId;
+use revm::primitives::AddressSet;
 use revm::Database;
 use std::collections::HashSet;
 
@@ -30,7 +32,7 @@ const ARBSYS: Address = small(0x64);
 const ARBGASINFO: Address = small(0x6c);
 
 
-pub(crate) const ARBOS_PRECOMPILES: [Address; 18] = [
+const ARBOS_PRECOMPILES: [Address; 18] = [
     small(0x64),
     small(0x65),
     small(0x66),
@@ -52,24 +54,68 @@ pub(crate) const ARBOS_PRECOMPILES: [Address; 18] = [
 ];
 
 
+const ARBOS_51_PRECOMPILES: [Address; 17] = [
+    small(0x64),
+    small(0x65),
+    small(0x66),
+    small(0x67),
+    small(0x68),
+    small(0x69),
+    small(0x6b),
+    small(0x6c),
+    small(0x6d),
+    small(0x6e),
+    small(0x6f),
+    small(0x70),
+    small(0x71),
+    small(0x72),
+    small(0x73),
+    small(0xff),
+    small(0xa4b05),
+];
+
+
+pub(crate) fn arbos_precompiles(version: u64) -> &'static [Address] {
+    match version {
+        51 => &ARBOS_51_PRECOMPILES,
+        _ => &ARBOS_PRECOMPILES,
+    }
+}
+
+
 
 const STOPPED: &str = "the run was stopped";
 
 
+
 pub(crate) struct ArbPrecompiles {
     base: EthPrecompiles,
+    arbos: &'static [Address],
     overridden: HashSet<Address>,
+
+    warm: AddressSet,
 }
 
 impl ArbPrecompiles {
-    pub(crate) fn new(overridden: HashSet<Address>) -> Self {
+    pub(crate) fn new(overridden: HashSet<Address>, arbos_version: u64) -> Self {
+        let base = EthPrecompiles {
+            precompiles: Precompiles::new(PrecompileSpecId::from_spec_id(SpecId::OSAKA)),
+            spec: SpecId::OSAKA,
+        };
+        let arbos = arbos_precompiles(arbos_version);
+        let warm = Self::warm_of(&base, arbos);
         ArbPrecompiles {
-            base: EthPrecompiles {
-                precompiles: Precompiles::new(PrecompileSpecId::from_spec_id(SpecId::OSAKA)),
-                spec: SpecId::OSAKA,
-            },
+            base,
+            arbos,
             overridden,
+            warm,
         }
+    }
+
+    fn warm_of(base: &EthPrecompiles, arbos: &[Address]) -> AddressSet {
+        let mut warm = base.warm_addresses().clone();
+        warm.extend(arbos.iter().copied());
+        warm
     }
 }
 
@@ -77,25 +123,28 @@ impl<DB: Database> PrecompileProvider<NitroCtx<DB>> for ArbPrecompiles {
     type Output = InterpreterResult;
 
     fn set_spec(&mut self, spec: SpecId) -> bool {
-        <EthPrecompiles as PrecompileProvider<NitroCtx<DB>>>::set_spec(&mut self.base, spec)
+        let changed =
+            <EthPrecompiles as PrecompileProvider<NitroCtx<DB>>>::set_spec(&mut self.base, spec);
+        if changed {
+            self.warm = Self::warm_of(&self.base, self.arbos);
+        }
+        changed
     }
 
     fn run(
         &mut self,
         context: &mut NitroCtx<DB>,
-        address: &Address,
-        inputs: &InputsImpl,
-        is_static: bool,
-        gas_limit: u64,
+        inputs: &CallInputs,
     ) -> Result<Option<InterpreterResult>, String> {
+        let address = &inputs.bytecode_address;
 
         if self.overridden.contains(address) {
             return Ok(None);
         }
         if *address == ARBSYS || *address == ARBGASINFO {
-            return arbos_call(context, *address, inputs, is_static, gas_limit).map(Some);
+            return arbos_call(context, *address, inputs).map(Some);
         }
-        if ARBOS_PRECOMPILES.contains(address) {
+        if self.arbos.contains(address) {
             let why = format!(
                 "it calls the ArbOS precompile {}",
                 address.to_checksum(None)
@@ -103,23 +152,16 @@ impl<DB: Database> PrecompileProvider<NitroCtx<DB>> for ArbPrecompiles {
             refuse(context, why.clone());
             return Err(why);
         }
-        <EthPrecompiles as PrecompileProvider<NitroCtx<DB>>>::run(
-            &mut self.base,
-            context,
-            address,
-            inputs,
-            is_static,
-            gas_limit,
-        )
+        <EthPrecompiles as PrecompileProvider<NitroCtx<DB>>>::run(&mut self.base, context, inputs)
     }
 
-    fn warm_addresses(&self) -> Box<impl Iterator<Item = Address>> {
-        Box::new(self.base.warm_addresses().chain(ARBOS_PRECOMPILES))
+    fn warm_addresses(&self) -> &AddressSet {
+        &self.warm
     }
 
     fn contains(&self, address: &Address) -> bool {
         !self.overridden.contains(address)
-            && (self.base.contains(address) || ARBOS_PRECOMPILES.contains(address))
+            && (self.base.contains(address) || self.arbos.contains(address))
     }
 }
 
@@ -245,6 +287,15 @@ const ARBGASINFO_METHODS: [([u8; 4], Method, Purity); 29] = [
 ];
 
 
+
+const FROM_61: [[u8; 4]; 2] = [hex!("bbfc0a72"), hex!("c0e10bbb")];
+
+
+fn is_method_at(selector: [u8; 4], version: u64) -> bool {
+    version != 51 || !FROM_61.contains(&selector)
+}
+
+
 const INVALID_BLOCK_NUMBER: [u8; 4] = hex!("d5dc642d");
 
 
@@ -280,27 +331,21 @@ fn ended(result: InstructionResult, gas_limit: u64) -> InterpreterResult {
 fn arbos_call<DB: Database>(
     ctx: &mut NitroCtx<DB>,
     at: Address,
-    inputs: &InputsImpl,
-    is_static: bool,
-    gas_limit: u64,
+    inputs: &CallInputs,
 ) -> Result<InterpreterResult, String> {
-    let input: Vec<u8> = match &inputs.input {
-        CallInput::Bytes(b) => b.to_vec(),
-        CallInput::SharedBuffer(range) => ctx
-            .local
-            .shared_memory_buffer_slice(range.clone())
-            .map(|s| s.to_vec())
-            .unwrap_or_default(),
-    };
+    let (is_static, gas_limit) = (inputs.is_static, inputs.gas_limit);
+    let input: Vec<u8> = inputs.input.as_bytes(ctx).to_vec();
     let all_gas = || Ok(ended(InstructionResult::Revert, gas_limit));
     let table: &[([u8; 4], Method, Purity)] = match at == ARBSYS {
         true => &ARBSYS_METHODS,
         false => &ARBGASINFO_METHODS,
     };
-    let Some(&(_, method, purity)) = input
-        .get(..4)
-        .and_then(|s| table.iter().find(|m| m.0[..] == *s))
-    else {
+    let version = ctx.chain.arbos_version;
+    let Some(&(_, method, purity)) = input.get(..4).and_then(|s| {
+        table
+            .iter()
+            .find(|m| m.0[..] == *s && is_method_at(m.0, version))
+    }) else {
         return all_gas();
     };
     if purity != Pure && inputs.target_address != at {
@@ -309,14 +354,14 @@ fn arbos_call<DB: Database>(
     if purity == Payable && is_static {
         return all_gas();
     }
-    if purity != Payable && !inputs.call_value.is_zero() {
+    if purity != Payable && !inputs.value.get().is_zero() {
         return all_gas();
     }
     let mut gas = Gas::new(gas_limit);
-    if purity != Pure && !gas.record_cost(800) {
+    if purity != Pure && !gas.record_regular_cost(800) {
         return Ok(ended(InstructionResult::PrecompileOOG, gas_limit));
     }
-    if !gas.record_cost(word_gas(input.len() - 4)) {
+    if !gas.record_regular_cost(word_gas(input.len() - 4)) {
         return all_gas();
     }
     let done = match answer(ctx, method, &input[4..], inputs, &mut gas) {
@@ -336,7 +381,7 @@ fn arbos_call<DB: Database>(
             return Err(why);
         }
     };
-    if !gas.record_cost(word_gas(output.len())) {
+    if !gas.record_regular_cost(word_gas(output.len())) {
         return all_gas();
     }
     Ok(InterpreterResult {
@@ -355,13 +400,13 @@ fn answer<DB: Database>(
     ctx: &mut NitroCtx<DB>,
     method: Method,
     args: &[u8],
-    inputs: &InputsImpl,
+    inputs: &CallInputs,
     gas: &mut Gas,
 ) -> Result<Done, DB::Error> {
     let arg = |i: usize| args.get(32 * i..32 * i + 32).map(U256::from_be_slice);
     macro_rules! read {
         ($slot:ident) => {{
-            if !gas.record_cost(800) {
+            if !gas.record_regular_cost(800) {
                 return Ok(Done::AllGas);
             }
             arbos_word(ctx, SLOTS.$slot)?
@@ -413,7 +458,7 @@ fn answer<DB: Database>(
         },
         M::WithdrawEth => Done::Refused("it calls ArbSys.withdrawEth".into()),
         M::SendTxToL1 => Done::Refused("it calls ArbSys.sendTxToL1".into()),
-        M::SendMerkleTreeState => match inputs.caller_address.is_zero() {
+        M::SendMerkleTreeState => match inputs.caller.is_zero() {
             true => Done::Refused("it calls ArbSys.sendMerkleTreeState".into()),
             false => Done::Plain,
         },

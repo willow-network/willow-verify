@@ -15,54 +15,61 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | alloy | 1.5.2 | MIT OR Apache-2.0 | items, state |
 | alloy-chains | 0.2.34 | MIT OR Apache-2.0 | state |
 | alloy-consensus | 1.8.3 | MIT OR Apache-2.0 | items, state |
-| alloy-consensus | 2.0.4 | MIT OR Apache-2.0 | state |
+| alloy-consensus | 2.6.1 | MIT OR Apache-2.0 | state |
 | alloy-consensus-any | 1.8.3 | MIT OR Apache-2.0 | items, state |
-| alloy-consensus-any | 2.0.4 | MIT OR Apache-2.0 | state |
-| alloy-core | 1.5.7 | MIT OR Apache-2.0 | state |
+| alloy-consensus-any | 2.6.1 | MIT OR Apache-2.0 | state |
 | alloy-core | 1.7.1 | MIT OR Apache-2.0 | items |
+| alloy-core | 1.7.3 | MIT OR Apache-2.0 | state |
 | alloy-eip2124 | 0.2.0 | MIT OR Apache-2.0 | items, state |
-| alloy-eip2930 | 0.2.3 | MIT OR Apache-2.0 | state |
-| alloy-eip2930 | 0.2.4 | MIT OR Apache-2.0 | anchor, items |
+| alloy-eip2930 | 0.2.4 | MIT OR Apache-2.0 | anchor, items, state |
 | alloy-eip7702 | 0.6.3 | MIT OR Apache-2.0 | anchor, items, state |
 | alloy-eip7928 | 0.3.7 | MIT OR Apache-2.0 | items, state |
+| alloy-eip7928 | 0.4.13 | MIT OR Apache-2.0 | anchor, state |
+| alloy-eip8141 | 0.2.0 | MIT OR Apache-2.0 | state |
 | alloy-eips | 1.8.3 | MIT OR Apache-2.0 | items, state |
-| alloy-eips | 2.0.4 | MIT OR Apache-2.0 | state |
-| alloy-evm | 0.21.3 | MIT OR Apache-2.0 | state |
-| alloy-hardforks | 0.3.5 | MIT OR Apache-2.0 | state |
+| alloy-eips | 2.6.1 | MIT OR Apache-2.0 | state |
+| alloy-evm | 0.39.0 | MIT OR Apache-2.0 | state |
+| alloy-hardforks | 0.4.12 | MIT OR Apache-2.0 | state |
 | alloy-network-primitives | 1.8.3 | MIT OR Apache-2.0 | items, state |
-| alloy-network-primitives | 2.0.4 | MIT OR Apache-2.0 | state |
-| alloy-primitives | 1.5.7 | MIT OR Apache-2.0 | state |
+| alloy-network-primitives | 2.6.1 | MIT OR Apache-2.0 | state |
 | alloy-primitives | 1.7.1 | MIT OR Apache-2.0 | items |
-| alloy-primitives | 1.7.3 | MIT OR Apache-2.0 | anchor |
+| alloy-primitives | 1.7.3 | MIT OR Apache-2.0 | anchor, state |
 | alloy-rlp | 0.3.16 | MIT OR Apache-2.0 | anchor, items |
 | alloy-rlp | 0.3.17 | MIT OR Apache-2.0 | state |
 | alloy-rpc-types | 1.5.2 | MIT OR Apache-2.0 | state |
 | alloy-rpc-types | 1.8.3 | MIT OR Apache-2.0 | items |
 | alloy-rpc-types-eth | 1.5.2 | MIT OR Apache-2.0 | state |
 | alloy-rpc-types-eth | 1.8.3 | MIT OR Apache-2.0 | items |
-| alloy-rpc-types-eth | 2.0.4 | MIT OR Apache-2.0 | state |
+| alloy-rpc-types-eth | 2.6.1 | MIT OR Apache-2.0 | state |
 | alloy-rpc-types-trace | 1.5.2 | MIT OR Apache-2.0 | state |
-| alloy-rpc-types-trace | 2.0.4 | MIT OR Apache-2.0 | state |
+| alloy-rpc-types-trace | 2.6.1 | MIT OR Apache-2.0 | state |
 | alloy-serde | 1.8.3 | MIT OR Apache-2.0 | items, state |
-| alloy-serde | 2.0.4 | MIT OR Apache-2.0 | state |
-| alloy-sol-types | 1.5.7 | MIT OR Apache-2.0 | state |
+| alloy-serde | 2.6.1 | MIT OR Apache-2.0 | state |
 | alloy-sol-types | 1.7.1 | MIT OR Apache-2.0 | items |
+| alloy-sol-types | 1.7.3 | MIT OR Apache-2.0 | state |
 | alloy-trie | 0.9.5 | MIT OR Apache-2.0 | items |
 | alloy-trie | 0.9.8 | MIT OR Apache-2.0 | anchor |
 | alloy-trie | 0.9.9 | MIT OR Apache-2.0 | state |
 | ansi_term | 0.12.1 | MIT | openvm, verifier |
 | anstyle | 1.0.14 | MIT OR Apache-2.0 | state |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | items, state |
-| ark-bls12-381 | 0.5.0 | MIT OR Apache-2.0 | anchor, state |
-| ark-bn254 | 0.5.0 | MIT OR Apache-2.0 | anchor, state |
-| ark-ec | 0.5.0 | MIT OR Apache-2.0 | anchor, state |
+| ark-bls12-381 | 0.5.0 | MIT OR Apache-2.0 | state |
+| ark-bls12-381 | 0.6.0 | MIT OR Apache-2.0 | anchor, state |
+| ark-bn254 | 0.5.0 | MIT OR Apache-2.0 | state |
+| ark-bn254 | 0.6.0 | MIT OR Apache-2.0 | anchor, state |
+| ark-ec | 0.5.0 | MIT OR Apache-2.0 | state |
+| ark-ec | 0.6.0 | MIT OR Apache-2.0 | anchor, state |
 | ark-ff | 0.4.2 | MIT/Apache-2.0 | openvm |
-| ark-ff | 0.5.0 | MIT OR Apache-2.0 | anchor, state |
-| ark-poly | 0.5.0 | MIT OR Apache-2.0 | anchor, state |
+| ark-ff | 0.5.0 | MIT OR Apache-2.0 | state |
+| ark-ff | 0.6.0 | MIT OR Apache-2.0 | anchor, state |
+| ark-poly | 0.5.0 | MIT OR Apache-2.0 | state |
+| ark-poly | 0.6.0 | MIT OR Apache-2.0 | anchor, state |
 | ark-serialize | 0.4.2 | MIT/Apache-2.0 | openvm |
-| ark-serialize | 0.5.0 | MIT OR Apache-2.0 | anchor, state |
+| ark-serialize | 0.5.0 | MIT OR Apache-2.0 | state |
+| ark-serialize | 0.6.0 | MIT OR Apache-2.0 | anchor, state |
 | ark-std | 0.4.0 | MIT/Apache-2.0 | openvm |
-| ark-std | 0.5.0 | MIT/Apache-2.0 | anchor, state |
+| ark-std | 0.5.0 | MIT/Apache-2.0 | state |
+| ark-std | 0.6.0 | MIT/Apache-2.0 | anchor, state |
 | arrayref | 0.3.9 | BSD-2-Clause | anchor, state, verifier |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 | anchor, items, openvm, state, verifier |
 | aurora-engine-modexp | 1.3.0 | CC0-1.0 | anchor, state |
@@ -78,7 +85,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | blake2b_simd | 1.0.5 | MIT | openvm |
 | blake3 | 1.8.7 | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | verifier |
 | block-buffer | 0.10.4 | MIT OR Apache-2.0 | anchor, items, openvm, state, stellar, verifier |
-| block-buffer | 0.12.1 | MIT OR Apache-2.0 | anchor, items |
+| block-buffer | 0.12.1 | MIT OR Apache-2.0 | anchor, items, state |
 | block-buffer | 0.9.0 | MIT OR Apache-2.0 | anchor |
 | bls12_381 | 0.7.1 | MIT/Apache-2.0 | openvm |
 | bls12_381 | 0.8.0 | MIT/Apache-2.0 | anchor |
@@ -95,6 +102,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | const-hex | 1.19.1 | MIT OR Apache-2.0 | items |
 | const-hex | 1.19.3 | MIT OR Apache-2.0 | anchor, state |
 | const-oid | 0.10.2 | Apache-2.0 OR MIT | anchor |
+| const-oid | 0.10.3 | Apache-2.0 OR MIT | state |
 | const-oid | 0.9.6 | Apache-2.0 OR MIT | anchor, items, state |
 | constant_time_eq | 0.4.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | openvm, verifier |
 | crc | 3.4.0 | MIT OR Apache-2.0 | items, state |
@@ -108,11 +116,11 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | crossbeam-queue | 0.3.13 | MIT OR Apache-2.0 | verifier |
 | crossbeam-utils | 0.8.22 | MIT OR Apache-2.0 | verifier |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | openvm |
-| crunchy | 0.2.4 | MIT | items, openvm, state, stellar, verifier |
+| crunchy | 0.2.4 | MIT | anchor, items, openvm, state, stellar, verifier |
 | crypto-bigint | 0.5.5 | Apache-2.0 OR MIT | anchor, items, state |
 | crypto-common | 0.1.6 | MIT OR Apache-2.0 | items, state, verifier |
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 | anchor, openvm, stellar |
-| crypto-common | 0.2.2 | MIT OR Apache-2.0 | anchor, items |
+| crypto-common | 0.2.2 | MIT OR Apache-2.0 | anchor, items, state |
 | curve25519-dalek | 4.1.3 | BSD-3-Clause | stellar |
 | dashmap | 6.2.1 | MIT | openvm |
 | data-encoding | 2.11.1 | MIT | stellar |
@@ -121,7 +129,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | derive_more | 1.0.0 | MIT | openvm |
 | derive_more | 2.1.1 | MIT | anchor, items, state |
 | digest | 0.10.7 | MIT OR Apache-2.0 | anchor, items, openvm, state, stellar, verifier |
-| digest | 0.11.3 | MIT OR Apache-2.0 | anchor, items |
+| digest | 0.11.3 | MIT OR Apache-2.0 | anchor, items, state |
 | digest | 0.9.0 | MIT OR Apache-2.0 | anchor |
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 | state |
 | ecdsa | 0.16.9 | Apache-2.0 OR MIT | anchor, items, state |
@@ -132,7 +140,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | elf | 0.7.4 | MIT/Apache-2.0 | verifier |
 | elliptic-curve | 0.13.8 | Apache-2.0 OR MIT | anchor, items, state |
 | endian-type | 0.1.2 | MIT | openvm |
-| equivalent | 1.0.3 | Apache-2.0 OR MIT | openvm, state |
+| equivalent | 1.0.3 | Apache-2.0 OR MIT | anchor, openvm, state |
 | escape-bytes | 0.1.1 | Apache-2.0 | stellar |
 | ethnum | 1.5.3 | MIT OR Apache-2.0 | stellar |
 | eyre | 0.6.14 | MIT OR Apache-2.0 | openvm |
@@ -162,28 +170,27 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | halo2_proofs | 0.1.0 | MIT OR Apache-2.0 | openvm |
 | hash32 | 0.3.1 | MIT OR Apache-2.0 | stellar |
 | hashbrown | 0.14.5 | MIT OR Apache-2.0 | openvm, verifier |
-| hashbrown | 0.15.5 | MIT OR Apache-2.0 | anchor, state |
-| hashbrown | 0.16.1 | MIT OR Apache-2.0 | state |
+| hashbrown | 0.15.5 | MIT OR Apache-2.0 | state |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 | anchor, items, openvm, state |
 | heapless | 0.9.3 | MIT OR Apache-2.0 | stellar |
 | hex | 0.4.3 | MIT OR Apache-2.0 | anchor, items, openvm, state, stellar, verifier |
 | hex-literal | 1.1.0 | MIT OR Apache-2.0 | openvm |
 | hmac | 0.12.1 | MIT OR Apache-2.0 | anchor, items, state |
 | hybrid-array | 0.4.14 | MIT OR Apache-2.0 | items |
-| hybrid-array | 0.4.15 | MIT OR Apache-2.0 | anchor |
+| hybrid-array | 0.4.15 | MIT OR Apache-2.0 | anchor, state |
 | indenter | 0.3.4 | MIT OR Apache-2.0 | openvm |
-| indexmap | 2.14.2 | Apache-2.0 OR MIT | openvm, state |
+| indexmap | 2.14.2 | Apache-2.0 OR MIT | anchor, openvm, state |
 | itertools | 0.10.5 | MIT/Apache-2.0 | openvm |
 | itertools | 0.12.1 | MIT OR Apache-2.0 | verifier |
-| itertools | 0.13.0 | MIT OR Apache-2.0 | anchor, state |
-| itertools | 0.14.0 | MIT OR Apache-2.0 | items, openvm, state, verifier |
+| itertools | 0.13.0 | MIT OR Apache-2.0 | state |
+| itertools | 0.14.0 | MIT OR Apache-2.0 | anchor, items, openvm, state, verifier |
 | itoa | 1.0.18 | MIT OR Apache-2.0 | anchor, items, openvm, verifier |
 | itoa | 1.0.19 | MIT OR Apache-2.0 | state, stellar |
 | js-sys | 0.3.106 | MIT OR Apache-2.0 | anchor, items, openvm, state, verifier |
 | jubjub | 0.9.0 | MIT/Apache-2.0 | openvm |
 | k256 | 0.13.4 | Apache-2.0 OR MIT | anchor, items, state |
-| keccak | 0.1.6 | Apache-2.0 OR MIT | openvm, state |
-| keccak | 0.2.2 | Apache-2.0 OR MIT | anchor, items |
+| keccak | 0.1.6 | Apache-2.0 OR MIT | openvm |
+| keccak | 0.2.2 | Apache-2.0 OR MIT | anchor, items, state |
 | lazy_static | 1.5.0 | MIT OR Apache-2.0 | verifier |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | openvm |
 | libc | 0.2.189 | MIT OR Apache-2.0 | verifier |
@@ -200,6 +207,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | verifier |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | openvm |
 | nibble_vec | 0.1.0 | MIT | openvm |
+| nonmax | 0.5.5 | MIT OR Apache-2.0 | anchor, state |
 | nu-ansi-term | 0.50.3 | MIT | openvm, verifier |
 | num | 0.4.3 | MIT OR Apache-2.0 | anchor, state |
 | num-bigint | 0.4.8 | MIT OR Apache-2.0 | anchor, openvm, state, verifier |
@@ -209,7 +217,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | num-rational | 0.4.2 | MIT OR Apache-2.0 | anchor, state |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | anchor, openvm, state, verifier |
 | num_cpus | 1.17.0 | MIT OR Apache-2.0 | openvm, verifier |
-| num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | anchor, state |
+| num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | state |
 | nybbles | 0.4.8 | MIT OR Apache-2.0 | anchor, items |
 | nybbles | 0.4.9 | MIT OR Apache-2.0 | state |
 | object | 0.37.3 | Apache-2.0 OR MIT | verifier |
@@ -286,39 +294,40 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | rayon-scan | 0.1.1 | MIT OR Apache-2.0 | verifier |
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 | openvm, verifier |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 | openvm, verifier |
-| revm | 29.0.1 | MIT | anchor, state |
 | revm | 38.0.0 | MIT | state |
+| revm | 43.0.3 | MIT | anchor, state |
 | revm-bytecode | 10.0.0 | MIT | state |
-| revm-bytecode | 6.2.2 | MIT | anchor, state |
+| revm-bytecode | 43.0.0 | MIT | anchor, state |
 | revm-context | 16.0.1 | MIT | state |
-| revm-context | 9.1.0 | MIT | anchor, state |
-| revm-context-interface | 10.2.0 | MIT | anchor, state |
+| revm-context | 43.0.3 | MIT | anchor, state |
 | revm-context-interface | 17.0.1 | MIT | state |
+| revm-context-interface | 43.0.2 | MIT | anchor, state |
 | revm-database | 13.0.1 | MIT | state |
-| revm-database | 7.0.5 | MIT | anchor, state |
+| revm-database | 43.0.1 | MIT | anchor, state |
 | revm-database-interface | 11.0.1 | MIT | state |
-| revm-database-interface | 7.0.5 | MIT | anchor, state |
-| revm-handler | 10.0.1 | MIT | anchor, state |
+| revm-database-interface | 43.0.1 | MIT | anchor, state |
 | revm-handler | 18.1.0 | MIT | state |
-| revm-inspector | 10.0.1 | MIT | anchor, state |
+| revm-handler | 43.0.3 | MIT | anchor, state |
 | revm-inspector | 19.0.0 | MIT | state |
-| revm-inspectors | 0.30.1 | MIT OR Apache-2.0 | state |
+| revm-inspector | 43.0.3 | MIT | anchor, state |
 | revm-inspectors | 0.39.2 | MIT OR Apache-2.0 | state |
-| revm-interpreter | 25.0.3 | MIT | anchor, state |
+| revm-inspectors | 0.44.3 | MIT OR Apache-2.0 | state |
 | revm-interpreter | 35.0.1 | MIT | state |
-| revm-precompile | 27.0.0 | MIT | anchor, state |
+| revm-interpreter | 43.0.2 | MIT | anchor, state |
 | revm-precompile | 34.0.0 | MIT | state |
-| revm-primitives | 20.2.1 | MIT | anchor, state |
+| revm-precompile | 43.0.3 | MIT | anchor, state |
 | revm-primitives | 23.0.0 | MIT | state |
+| revm-primitives | 43.0.0 | MIT | anchor, state |
 | revm-state | 11.0.1 | MIT | state |
-| revm-state | 7.0.5 | MIT | anchor, state |
+| revm-state | 43.0.1 | MIT | anchor, state |
 | rfc6979 | 0.4.0 | Apache-2.0 OR MIT | anchor, items, state |
-| ripemd | 0.1.3 | MIT OR Apache-2.0 | anchor, state |
+| ripemd | 0.1.3 | MIT OR Apache-2.0 | state |
+| ripemd | 0.2.0 | MIT OR Apache-2.0 | anchor, state |
 | ruint | 1.20.0 | MIT | items |
 | ruint | 1.20.1 | MIT | anchor |
 | ruint | 1.21.1 | MIT | state |
 | rustc-demangle | 0.1.28 | MIT/Apache-2.0 | openvm, verifier |
-| rustc-hash | 2.1.3 | Apache-2.0 OR MIT | openvm, state |
+| rustc-hash | 2.1.3 | Apache-2.0 OR MIT | openvm |
 | rustc-hex | 2.1.0 | MIT/Apache-2.0 | verifier |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | openvm |
 | sec1 | 0.7.3 | Apache-2.0 OR MIT | anchor, items, state |
@@ -332,9 +341,10 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | serdect | 0.2.0 | Apache-2.0 OR MIT | items, state |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | anchor, items, openvm, state, stellar, verifier |
 | sha2 | 0.11.1 | MIT OR Apache-2.0 | anchor |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 | state |
 | sha2 | 0.9.9 | MIT OR Apache-2.0 | anchor |
-| sha3 | 0.10.9 | MIT OR Apache-2.0 | openvm, state |
-| sha3 | 0.11.0 | MIT OR Apache-2.0 | anchor, items |
+| sha3 | 0.10.9 | MIT OR Apache-2.0 | openvm |
+| sha3 | 0.11.0 | MIT OR Apache-2.0 | anchor, items, state |
 | sharded-slab | 0.1.7 | MIT | openvm, verifier |
 | signature | 2.2.0 | Apache-2.0 OR MIT | anchor, items, state, stellar |
 | sketches-ddsketch | 0.2.2 | Apache-2.0 | openvm |
@@ -394,7 +404,7 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | anchor, openvm, state |
 | thousands | 0.2.0 | MIT/Apache-2.0 | verifier |
 | thread_local | 1.1.10 | MIT OR Apache-2.0 | openvm, verifier |
-| tiny-keccak | 2.0.2 | CC0-1.0 | items, openvm, state, stellar, verifier |
+| tiny-keccak | 2.0.2 | CC0-1.0 | anchor, items, openvm, state, stellar, verifier |
 | tokio | 1.53.1 | MIT | verifier |
 | tracing | 0.1.44 | MIT | anchor, items, openvm, state, verifier |
 | tracing-core | 0.1.36 | MIT | anchor, items, openvm, state, verifier |
@@ -1413,16 +1423,16 @@ Apache-2.0 (alloy-consensus 1.8.3): the same text as Apache-2.0 above.
 
 MIT (alloy-consensus 1.8.3): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-consensus 2.0.4
+## alloy-consensus 2.6.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-consensus 2.0.4): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-consensus 2.6.1): the same text as Apache-2.0 above.
 
-MIT (alloy-consensus 2.0.4): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-consensus 2.6.1): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-consensus-any 1.8.3
 
@@ -1435,27 +1445,16 @@ Apache-2.0 (alloy-consensus-any 1.8.3): the same text as Apache-2.0 above.
 
 MIT (alloy-consensus-any 1.8.3): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-consensus-any 2.0.4
+## alloy-consensus-any 2.6.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-consensus-any 2.0.4): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-consensus-any 2.6.1): the same text as Apache-2.0 above.
 
-MIT (alloy-consensus-any 2.0.4): the same text as MIT (alloy 1.5.2) above.
-
-## alloy-core 1.5.7
-
-License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/core
-Authors: Alloy Contributors.
-
-Its package carries no license file: the standard text of its license, under its authors.
-
-Apache-2.0 (alloy-core 1.5.7): the same text as Apache-2.0 above.
-
-MIT (alloy-core 1.5.7): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-consensus-any 2.6.1): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-core 1.7.1
 
@@ -1468,6 +1467,17 @@ Apache-2.0 (alloy-core 1.7.1): the same text as Apache-2.0 above.
 
 MIT (alloy-core 1.7.1): the same text as MIT (alloy 1.5.2) above.
 
+## alloy-core 1.7.3
+
+License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/core
+Authors: Alloy Contributors.
+
+Its package carries no license file: the standard text of its license, under its authors.
+
+Apache-2.0 (alloy-core 1.7.3): the same text as Apache-2.0 above.
+
+MIT (alloy-core 1.7.3): the same text as MIT (alloy 1.5.2) above.
+
 ## alloy-eip2124 0.2.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/eips
@@ -1478,17 +1488,6 @@ Its package carries no license file: the standard text of its license, under its
 Apache-2.0 (alloy-eip2124 0.2.0): the same text as Apache-2.0 above.
 
 MIT (alloy-eip2124 0.2.0): the same text as MIT (alloy 1.5.2) above.
-
-## alloy-eip2930 0.2.3
-
-License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/eips
-Authors: Alloy Contributors.
-
-Its package carries no license file: the standard text of its license, under its authors.
-
-Apache-2.0 (alloy-eip2930 0.2.3): the same text as Apache-2.0 above.
-
-MIT (alloy-eip2930 0.2.3): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-eip2930 0.2.4
 
@@ -1533,6 +1532,28 @@ MIT (alloy-eip7928 0.3.7):
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## alloy-eip7928 0.4.13
+
+License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/eips
+Authors: Ishika Choudhury <ishikac720@gmail.com>, Soubhik Singha Mahapatra <soubhiksinghamahapatra@gmail.com>.
+
+Its package carries no license file: the standard text of its license, under its authors.
+
+Apache-2.0 (alloy-eip7928 0.4.13): the same text as Apache-2.0 above.
+
+MIT (alloy-eip7928 0.4.13): the same text as MIT (alloy-eip7928 0.3.7) above.
+
+## alloy-eip8141 0.2.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/eips
+Authors: Alloy Contributors.
+
+Its package carries no license file: the standard text of its license, under its authors.
+
+Apache-2.0 (alloy-eip8141 0.2.0): the same text as Apache-2.0 above.
+
+MIT (alloy-eip8141 0.2.0): the same text as MIT (alloy 1.5.2) above.
+
 ## alloy-eips 1.8.3
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
@@ -1544,38 +1565,38 @@ Apache-2.0 (alloy-eips 1.8.3): the same text as Apache-2.0 above.
 
 MIT (alloy-eips 1.8.3): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-eips 2.0.4
+## alloy-eips 2.6.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-eips 2.0.4): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-eips 2.6.1): the same text as Apache-2.0 above.
 
-MIT (alloy-eips 2.0.4): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-eips 2.6.1): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-evm 0.21.3
+## alloy-evm 0.39.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy-evm
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-evm 0.21.3): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-evm 0.39.0): the same text as Apache-2.0 above.
 
-MIT (alloy-evm 0.21.3): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-evm 0.39.0): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-hardforks 0.3.5
+## alloy-hardforks 0.4.12
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/hardforks
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-hardforks 0.3.5): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-hardforks 0.4.12): the same text as Apache-2.0 above.
 
-MIT (alloy-hardforks 0.3.5): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-hardforks 0.4.12): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-network-primitives 1.8.3
 
@@ -1588,27 +1609,16 @@ Apache-2.0 (alloy-network-primitives 1.8.3): the same text as Apache-2.0 above.
 
 MIT (alloy-network-primitives 1.8.3): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-network-primitives 2.0.4
+## alloy-network-primitives 2.6.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-network-primitives 2.0.4): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-network-primitives 2.6.1): the same text as Apache-2.0 above.
 
-MIT (alloy-network-primitives 2.0.4): the same text as MIT (alloy 1.5.2) above.
-
-## alloy-primitives 1.5.7
-
-License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/core
-Authors: Alloy Contributors.
-
-Its package carries no license file: the standard text of its license, under its authors.
-
-Apache-2.0 (alloy-primitives 1.5.7): the same text as Apache-2.0 above.
-
-MIT (alloy-primitives 1.5.7): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-network-primitives 2.6.1): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-primitives 1.7.1
 
@@ -1698,16 +1708,16 @@ Apache-2.0 (alloy-rpc-types-eth 1.8.3): the same text as Apache-2.0 above.
 
 MIT (alloy-rpc-types-eth 1.8.3): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-rpc-types-eth 2.0.4
+## alloy-rpc-types-eth 2.6.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-rpc-types-eth 2.0.4): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-rpc-types-eth 2.6.1): the same text as Apache-2.0 above.
 
-MIT (alloy-rpc-types-eth 2.0.4): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-rpc-types-eth 2.6.1): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-rpc-types-trace 1.5.2
 
@@ -1720,16 +1730,16 @@ Apache-2.0 (alloy-rpc-types-trace 1.5.2): the same text as Apache-2.0 above.
 
 MIT (alloy-rpc-types-trace 1.5.2): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-rpc-types-trace 2.0.4
+## alloy-rpc-types-trace 2.6.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-rpc-types-trace 2.0.4): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-rpc-types-trace 2.6.1): the same text as Apache-2.0 above.
 
-MIT (alloy-rpc-types-trace 2.0.4): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-rpc-types-trace 2.6.1): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-serde 1.8.3
 
@@ -1742,27 +1752,16 @@ Apache-2.0 (alloy-serde 1.8.3): the same text as Apache-2.0 above.
 
 MIT (alloy-serde 1.8.3): the same text as MIT (alloy 1.5.2) above.
 
-## alloy-serde 2.0.4
+## alloy-serde 2.6.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/alloy
 Authors: Alloy Contributors.
 
 Its package carries no license file: the standard text of its license, under its authors.
 
-Apache-2.0 (alloy-serde 2.0.4): the same text as Apache-2.0 above.
+Apache-2.0 (alloy-serde 2.6.1): the same text as Apache-2.0 above.
 
-MIT (alloy-serde 2.0.4): the same text as MIT (alloy 1.5.2) above.
-
-## alloy-sol-types 1.5.7
-
-License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/core
-Authors: Alloy Contributors.
-
-Its package carries no license file: the standard text of its license, under its authors.
-
-Apache-2.0 (alloy-sol-types 1.5.7): the same text as Apache-2.0 above.
-
-MIT (alloy-sol-types 1.5.7): the same text as MIT (alloy 1.5.2) above.
+MIT (alloy-serde 2.6.1): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-sol-types 1.7.1
 
@@ -1774,6 +1773,17 @@ Its package carries no license file: the standard text of its license, under its
 Apache-2.0 (alloy-sol-types 1.7.1): the same text as Apache-2.0 above.
 
 MIT (alloy-sol-types 1.7.1): the same text as MIT (alloy 1.5.2) above.
+
+## alloy-sol-types 1.7.3
+
+License: MIT OR Apache-2.0. Source: https://github.com/alloy-rs/core
+Authors: Alloy Contributors.
+
+Its package carries no license file: the standard text of its license, under its authors.
+
+Apache-2.0 (alloy-sol-types 1.7.3): the same text as Apache-2.0 above.
+
+MIT (alloy-sol-types 1.7.3): the same text as MIT (alloy 1.5.2) above.
 
 ## alloy-trie 0.9.5
 
@@ -2301,6 +2311,15 @@ Authors: arkworks contributors.
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
+## ark-bls12-381 0.6.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
+Authors: arkworks contributors.
+
+`LICENSE-APACHE` (ark-bls12-381 0.6.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
+
+`LICENSE-MIT` (ark-bls12-381 0.6.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
+
 ## ark-bn254 0.5.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
@@ -2310,6 +2329,15 @@ Authors: arkworks contributors.
 
 `LICENSE-MIT` (ark-bn254 0.5.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
 
+## ark-bn254 0.6.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
+Authors: arkworks contributors.
+
+`LICENSE-APACHE` (ark-bn254 0.6.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
+
+`LICENSE-MIT` (ark-bn254 0.6.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
+
 ## ark-ec 0.5.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
@@ -2318,6 +2346,15 @@ Authors: arkworks contributors.
 `LICENSE-APACHE` (ark-ec 0.5.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
 
 `LICENSE-MIT` (ark-ec 0.5.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
+
+## ark-ec 0.6.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
+Authors: arkworks contributors.
+
+`LICENSE-APACHE` (ark-ec 0.6.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
+
+`LICENSE-MIT` (ark-ec 0.6.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
 
 ## ark-ff 0.4.2
 
@@ -2539,6 +2576,15 @@ Authors: arkworks contributors.
 
 `LICENSE-MIT` (ark-ff 0.5.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
 
+## ark-ff 0.6.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
+Authors: arkworks contributors.
+
+`LICENSE-APACHE` (ark-ff 0.6.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
+
+`LICENSE-MIT` (ark-ff 0.6.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
+
 ## ark-poly 0.5.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
@@ -2547,6 +2593,15 @@ Authors: arkworks contributors.
 `LICENSE-APACHE` (ark-poly 0.5.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
 
 `LICENSE-MIT` (ark-poly 0.5.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
+
+## ark-poly 0.6.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
+Authors: arkworks contributors.
+
+`LICENSE-APACHE` (ark-poly 0.6.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
+
+`LICENSE-MIT` (ark-poly 0.6.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
 
 ## ark-serialize 0.4.2
 
@@ -2566,6 +2621,15 @@ Authors: arkworks contributors.
 
 `LICENSE-MIT` (ark-serialize 0.5.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
 
+## ark-serialize 0.6.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/arkworks-rs/algebra
+Authors: arkworks contributors.
+
+`LICENSE-APACHE` (ark-serialize 0.6.0): the same text as `LICENSE-APACHE` (ark-bls12-381 0.5.0) above.
+
+`LICENSE-MIT` (ark-serialize 0.6.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
+
 ## ark-std 0.4.0
 
 License: MIT/Apache-2.0. Source: https://github.com/arkworks-rs/std
@@ -2583,6 +2647,15 @@ Authors: arkworks contributors.
 `LICENSE-APACHE` (ark-std 0.5.0): the same text as `LICENSE-APACHE` (addr2line 0.25.1) above.
 
 `LICENSE-MIT` (ark-std 0.5.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
+
+## ark-std 0.6.0
+
+License: MIT/Apache-2.0. Source: https://github.com/arkworks-rs/std
+Authors: arkworks contributors.
+
+`LICENSE-APACHE` (ark-std 0.6.0): the same text as `LICENSE-APACHE` (addr2line 0.25.1) above.
+
+`LICENSE-MIT` (ark-std 0.6.0): the same text as `LICENSE-MIT` (ark-bls12-381 0.5.0) above.
 
 ## arrayref 0.3.9
 
@@ -4097,6 +4170,15 @@ Authors: RustCrypto Developers.
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
     IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
+
+## const-oid 0.10.3
+
+License: Apache-2.0 OR MIT. Source: https://github.com/RustCrypto/formats
+Authors: RustCrypto Developers.
+
+`LICENSE-APACHE` (const-oid 0.10.3): the same text as `LICENSE-APACHE` (base16ct 0.2.0) above.
+
+`LICENSE-MIT` (const-oid 0.10.3): the same text as `LICENSE-MIT` (const-oid 0.10.2) above.
 
 ## const-oid 0.9.6
 
@@ -7891,15 +7973,6 @@ Authors: Amanieu d'Antras <amanieu@gmail.com>.
 
 `LICENSE-MIT` (hashbrown 0.15.5): the same text as `LICENSE-MIT` (hashbrown 0.14.5) above.
 
-## hashbrown 0.16.1
-
-License: MIT OR Apache-2.0. Source: https://github.com/rust-lang/hashbrown
-Authors: Amanieu d'Antras <amanieu@gmail.com>.
-
-`LICENSE-APACHE` (hashbrown 0.16.1): the same text as `LICENSE-APACHE` (addr2line 0.25.1) above.
-
-`LICENSE-MIT` (hashbrown 0.16.1): the same text as `LICENSE-MIT` (hashbrown 0.14.5) above.
-
 ## hashbrown 0.17.1
 
 License: MIT OR Apache-2.0. Source: https://github.com/rust-lang/hashbrown
@@ -8664,6 +8737,237 @@ Authors: Michael Sproul <micsproul@gmail.com>.
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
+
+## nonmax 0.5.5
+
+License: MIT OR Apache-2.0. Source: https://github.com/LPGhatguy/nonmax
+Authors: Lucien Greathouse <me@lpghatguy.com>.
+
+`LICENSE-APACHE` (nonmax 0.5.5):
+
+    i                                 Apache License
+                               Version 2.0, January 2004
+                            http://www.apache.org/licenses/
+
+       TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+       1. Definitions.
+
+          "License" shall mean the terms and conditions for use, reproduction,
+          and distribution as defined by Sections 1 through 9 of this document.
+
+          "Licensor" shall mean the copyright owner or entity authorized by
+          the copyright owner that is granting the License.
+
+          "Legal Entity" shall mean the union of the acting entity and all
+          other entities that control, are controlled by, or are under common
+          control with that entity. For the purposes of this definition,
+          "control" means (i) the power, direct or indirect, to cause the
+          direction or management of such entity, whether by contract or
+          otherwise, or (ii) ownership of fifty percent (50%) or more of the
+          outstanding shares, or (iii) beneficial ownership of such entity.
+
+          "You" (or "Your") shall mean an individual or Legal Entity
+          exercising permissions granted by this License.
+
+          "Source" form shall mean the preferred form for making modifications,
+          including but not limited to software source code, documentation
+          source, and configuration files.
+
+          "Object" form shall mean any form resulting from mechanical
+          transformation or translation of a Source form, including but
+          not limited to compiled object code, generated documentation,
+          and conversions to other media types.
+
+          "Work" shall mean the work of authorship, whether in Source or
+          Object form, made available under the License, as indicated by a
+          copyright notice that is included in or attached to the work
+          (an example is provided in the Appendix below).
+
+          "Derivative Works" shall mean any work, whether in Source or Object
+          form, that is based on (or derived from) the Work and for which the
+          editorial revisions, annotations, elaborations, or other modifications
+          represent, as a whole, an original work of authorship. For the purposes
+          of this License, Derivative Works shall not include works that remain
+          separable from, or merely link (or bind by name) to the interfaces of,
+          the Work and Derivative Works thereof.
+
+          "Contribution" shall mean any work of authorship, including
+          the original version of the Work and any modifications or additions
+          to that Work or Derivative Works thereof, that is intentionally
+          submitted to Licensor for inclusion in the Work by the copyright owner
+          or by an individual or Legal Entity authorized to submit on behalf of
+          the copyright owner. For the purposes of this definition, "submitted"
+          means any form of electronic, verbal, or written communication sent
+          to the Licensor or its representatives, including but not limited to
+          communication on electronic mailing lists, source code control systems,
+          and issue tracking systems that are managed by, or on behalf of, the
+          Licensor for the purpose of discussing and improving the Work, but
+          excluding communication that is conspicuously marked or otherwise
+          designated in writing by the copyright owner as "Not a Contribution."
+
+          "Contributor" shall mean Licensor and any individual or Legal Entity
+          on behalf of whom a Contribution has been received by Licensor and
+          subsequently incorporated within the Work.
+
+       2. Grant of Copyright License. Subject to the terms and conditions of
+          this License, each Contributor hereby grants to You a perpetual,
+          worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+          copyright license to reproduce, prepare Derivative Works of,
+          publicly display, publicly perform, sublicense, and distribute the
+          Work and such Derivative Works in Source or Object form.
+
+       3. Grant of Patent License. Subject to the terms and conditions of
+          this License, each Contributor hereby grants to You a perpetual,
+          worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+          (except as stated in this section) patent license to make, have made,
+          use, offer to sell, sell, import, and otherwise transfer the Work,
+          where such license applies only to those patent claims licensable
+          by such Contributor that are necessarily infringed by their
+          Contribution(s) alone or by combination of their Contribution(s)
+          with the Work to which such Contribution(s) was submitted. If You
+          institute patent litigation against any entity (including a
+          cross-claim or counterclaim in a lawsuit) alleging that the Work
+          or a Contribution incorporated within the Work constitutes direct
+          or contributory patent infringement, then any patent licenses
+          granted to You under this License for that Work shall terminate
+          as of the date such litigation is filed.
+
+       4. Redistribution. You may reproduce and distribute copies of the
+          Work or Derivative Works thereof in any medium, with or without
+          modifications, and in Source or Object form, provided that You
+          meet the following conditions:
+
+          (a) You must give any other recipients of the Work or
+              Derivative Works a copy of this License; and
+
+          (b) You must cause any modified files to carry prominent notices
+              stating that You changed the files; and
+
+          (c) You must retain, in the Source form of any Derivative Works
+              that You distribute, all copyright, patent, trademark, and
+              attribution notices from the Source form of the Work,
+              excluding those notices that do not pertain to any part of
+              the Derivative Works; and
+
+          (d) If the Work includes a "NOTICE" text file as part of its
+              distribution, then any Derivative Works that You distribute must
+              include a readable copy of the attribution notices contained
+              within such NOTICE file, excluding those notices that do not
+              pertain to any part of the Derivative Works, in at least one
+              of the following places: within a NOTICE text file distributed
+              as part of the Derivative Works; within the Source form or
+              documentation, if provided along with the Derivative Works; or,
+              within a display generated by the Derivative Works, if and
+              wherever such third-party notices normally appear. The contents
+              of the NOTICE file are for informational purposes only and
+              do not modify the License. You may add Your own attribution
+              notices within Derivative Works that You distribute, alongside
+              or as an addendum to the NOTICE text from the Work, provided
+              that such additional attribution notices cannot be construed
+              as modifying the License.
+
+          You may add Your own copyright statement to Your modifications and
+          may provide additional or different license terms and conditions
+          for use, reproduction, or distribution of Your modifications, or
+          for any such Derivative Works as a whole, provided Your use,
+          reproduction, and distribution of the Work otherwise complies with
+          the conditions stated in this License.
+
+       5. Submission of Contributions. Unless You explicitly state otherwise,
+          any Contribution intentionally submitted for inclusion in the Work
+          by You to the Licensor shall be under the terms and conditions of
+          this License, without any additional terms or conditions.
+          Notwithstanding the above, nothing herein shall supersede or modify
+          the terms of any separate license agreement you may have executed
+          with Licensor regarding such Contributions.
+
+       6. Trademarks. This License does not grant permission to use the trade
+          names, trademarks, service marks, or product names of the Licensor,
+          except as required for reasonable and customary use in describing the
+          origin of the Work and reproducing the content of the NOTICE file.
+
+       7. Disclaimer of Warranty. Unless required by applicable law or
+          agreed to in writing, Licensor provides the Work (and each
+          Contributor provides its Contributions) on an "AS IS" BASIS,
+          WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+          implied, including, without limitation, any warranties or conditions
+          of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+          PARTICULAR PURPOSE. You are solely responsible for determining the
+          appropriateness of using or redistributing the Work and assume any
+          risks associated with Your exercise of permissions under this License.
+
+       8. Limitation of Liability. In no event and under no legal theory,
+          whether in tort (including negligence), contract, or otherwise,
+          unless required by applicable law (such as deliberate and grossly
+          negligent acts) or agreed to in writing, shall any Contributor be
+          liable to You for damages, including any direct, indirect, special,
+          incidental, or consequential damages of any character arising as a
+          result of this License or out of the use or inability to use the
+          Work (including but not limited to damages for loss of goodwill,
+          work stoppage, computer failure or malfunction, or any and all
+          other commercial damages or losses), even if such Contributor
+          has been advised of the possibility of such damages.
+
+       9. Accepting Warranty or Additional Liability. While redistributing
+          the Work or Derivative Works thereof, You may choose to offer,
+          and charge a fee for, acceptance of support, warranty, indemnity,
+          or other liability obligations and/or rights consistent with this
+          License. However, in accepting such obligations, You may act only
+          on Your own behalf and on Your sole responsibility, not on behalf
+          of any other Contributor, and only if You agree to indemnify,
+          defend, and hold each Contributor harmless for any liability
+          incurred by, or claims asserted against, such Contributor by reason
+          of your accepting any such warranty or additional liability.
+
+       END OF TERMS AND CONDITIONS
+
+       APPENDIX: How to apply the Apache License to your work.
+
+          To apply the Apache License to your work, attach the following
+          boilerplate notice, with the fields enclosed by brackets "{}"
+          replaced with your own identifying information. (Don't include
+          the brackets!)  The text should be enclosed in the appropriate
+          comment syntax for the file format. We also recommend that a
+          file or class name and description of purpose be included on the
+          same "printed page" as the copyright notice for easier
+          identification within third-party archives.
+
+       Copyright {yyyy} {name of copyright owner}
+
+       Licensed under the Apache License, Version 2.0 (the "License");
+       you may not use this file except in compliance with the License.
+       You may obtain a copy of the License at
+
+           http://www.apache.org/licenses/LICENSE-2.0
+
+       Unless required by applicable law or agreed to in writing, software
+       distributed under the License is distributed on an "AS IS" BASIS,
+       WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+       See the License for the specific language governing permissions and
+       limitations under the License.
+
+`LICENSE-MIT` (nonmax 0.5.5):
+
+    Copyright (c) 2020 Lucien Greathouse
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 ## nu-ansi-term 0.50.3
 
@@ -11084,41 +11388,19 @@ Authors: The Rust Project Developers, Andrew Gallant <jamslam@gmail.com>.
 
 `LICENSE-MIT` (regex-syntax 0.8.11): the same text as `LICENSE-MIT` (bitflags 2.13.2) above.
 
-## revm 29.0.1
-
-License: MIT. Source: https://github.com/bluealloy/revm
-Authors: Dragan Rakita <dragan0rakita@gmail.com>.
-
-`LICENSE` (revm 29.0.1):
-
-    MIT License
-
-    Copyright (c) 2021-2025 draganrakita
-
-    Permission is hereby granted, free of charge, to any person obtaining a copy
-    of this software and associated documentation files (the "Software"), to deal
-    in the Software without restriction, including without limitation the rights
-    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-    copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
-
-    The above copyright notice and this permission notice shall be included in all
-    copies or substantial portions of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-    SOFTWARE.
-
 ## revm 38.0.0
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm 38.0.0): the same text as `LICENSE` (op-revm 20.0.0) above.
+
+## revm 43.0.3
+
+License: MIT. Source: https://github.com/bluealloy/revm
+Authors: Dragan Rakita <dragan0rakita@gmail.com>.
+
+`LICENSE` (revm 43.0.3): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-bytecode 10.0.0
 
@@ -11127,12 +11409,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-bytecode 10.0.0): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-bytecode 6.2.2
+## revm-bytecode 43.0.0
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-bytecode 6.2.2): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-bytecode 43.0.0): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-context 16.0.1
 
@@ -11141,19 +11423,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-context 16.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-context 9.1.0
+## revm-context 43.0.3
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-context 9.1.0): the same text as `LICENSE` (revm 29.0.1) above.
-
-## revm-context-interface 10.2.0
-
-License: MIT. Source: https://github.com/bluealloy/revm
-Authors: Dragan Rakita <dragan0rakita@gmail.com>.
-
-`LICENSE` (revm-context-interface 10.2.0): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-context 43.0.3): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-context-interface 17.0.1
 
@@ -11162,6 +11437,13 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-context-interface 17.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
+## revm-context-interface 43.0.2
+
+License: MIT. Source: https://github.com/bluealloy/revm
+Authors: Dragan Rakita <dragan0rakita@gmail.com>.
+
+`LICENSE` (revm-context-interface 43.0.2): the same text as `LICENSE` (op-revm 20.0.0) above.
+
 ## revm-database 13.0.1
 
 License: MIT. Source: https://github.com/bluealloy/revm
@@ -11169,12 +11451,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-database 13.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-database 7.0.5
+## revm-database 43.0.1
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-database 7.0.5): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-database 43.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-database-interface 11.0.1
 
@@ -11183,19 +11465,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-database-interface 11.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-database-interface 7.0.5
+## revm-database-interface 43.0.1
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-database-interface 7.0.5): the same text as `LICENSE` (revm 29.0.1) above.
-
-## revm-handler 10.0.1
-
-License: MIT. Source: https://github.com/bluealloy/revm
-Authors: Dragan Rakita <dragan0rakita@gmail.com>.
-
-`LICENSE` (revm-handler 10.0.1): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-database-interface 43.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-handler 18.1.0
 
@@ -11204,12 +11479,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-handler 18.1.0): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-inspector 10.0.1
+## revm-handler 43.0.3
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-inspector 10.0.1): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-handler 43.0.3): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-inspector 19.0.0
 
@@ -11218,13 +11493,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-inspector 19.0.0): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-inspectors 0.30.1
+## revm-inspector 43.0.3
 
-License: MIT OR Apache-2.0. Source: https://github.com/paradigmxyz/revm-inspectors
+License: MIT. Source: https://github.com/bluealloy/revm
+Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE-APACHE` (revm-inspectors 0.30.1): the same text as `LICENSE-APACHE` (allocator-api2 0.2.21) above.
-
-`LICENSE-MIT` (revm-inspectors 0.30.1): the same text as `LICENSE-MIT` (adler2 2.0.1) above.
+`LICENSE` (revm-inspector 43.0.3): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-inspectors 0.39.2
 
@@ -11234,12 +11508,13 @@ License: MIT OR Apache-2.0. Source: https://github.com/paradigmxyz/revm-inspecto
 
 `LICENSE-MIT` (revm-inspectors 0.39.2): the same text as `LICENSE-MIT` (adler2 2.0.1) above.
 
-## revm-interpreter 25.0.3
+## revm-inspectors 0.44.3
 
-License: MIT. Source: https://github.com/bluealloy/revm
-Authors: Dragan Rakita <dragan0rakita@gmail.com>.
+License: MIT OR Apache-2.0. Source: https://github.com/paradigmxyz/revm-inspectors
 
-`LICENSE` (revm-interpreter 25.0.3): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE-APACHE` (revm-inspectors 0.44.3): the same text as `LICENSE-APACHE` (allocator-api2 0.2.21) above.
+
+`LICENSE-MIT` (revm-inspectors 0.44.3): the same text as `LICENSE-MIT` (adler2 2.0.1) above.
 
 ## revm-interpreter 35.0.1
 
@@ -11248,12 +11523,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-interpreter 35.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-precompile 27.0.0
+## revm-interpreter 43.0.2
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-precompile 27.0.0): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-interpreter 43.0.2): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-precompile 34.0.0
 
@@ -11262,12 +11537,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-precompile 34.0.0): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-primitives 20.2.1
+## revm-precompile 43.0.3
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-primitives 20.2.1): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-precompile 43.0.3): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## revm-primitives 23.0.0
 
@@ -11276,6 +11551,13 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-primitives 23.0.0): the same text as `LICENSE` (op-revm 20.0.0) above.
 
+## revm-primitives 43.0.0
+
+License: MIT. Source: https://github.com/bluealloy/revm
+Authors: Dragan Rakita <dragan0rakita@gmail.com>.
+
+`LICENSE` (revm-primitives 43.0.0): the same text as `LICENSE` (op-revm 20.0.0) above.
+
 ## revm-state 11.0.1
 
 License: MIT. Source: https://github.com/bluealloy/revm
@@ -11283,12 +11565,12 @@ Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
 `LICENSE` (revm-state 11.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
-## revm-state 7.0.5
+## revm-state 43.0.1
 
 License: MIT. Source: https://github.com/bluealloy/revm
 Authors: Dragan Rakita <dragan0rakita@gmail.com>.
 
-`LICENSE` (revm-state 7.0.5): the same text as `LICENSE` (revm 29.0.1) above.
+`LICENSE` (revm-state 43.0.1): the same text as `LICENSE` (op-revm 20.0.0) above.
 
 ## rfc6979 0.4.0
 
@@ -11307,6 +11589,41 @@ Authors: RustCrypto Developers.
 `LICENSE-APACHE` (ripemd 0.1.3): the same text as `LICENSE-APACHE` (base16ct 0.2.0) above.
 
 `LICENSE-MIT` (ripemd 0.1.3): the same text as `LICENSE-MIT` (crypto-common 0.1.6) above.
+
+## ripemd 0.2.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/RustCrypto/hashes
+Authors: RustCrypto Developers.
+
+`LICENSE-APACHE` (ripemd 0.2.0): the same text as `LICENSE-APACHE` (base16ct 0.2.0) above.
+
+`LICENSE-MIT` (ripemd 0.2.0):
+
+    Copyright (c) 2021-2026 The RustCrypto Project Developers
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
 
 ## ruint 1.20.0
 
@@ -11847,6 +12164,15 @@ Authors: RustCrypto Developers.
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
     IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
+
+## sha2 0.11.3
+
+License: MIT OR Apache-2.0. Source: https://github.com/RustCrypto/hashes
+Authors: RustCrypto Developers.
+
+`LICENSE-APACHE` (sha2 0.11.3): the same text as `LICENSE-APACHE` (base16ct 0.2.0) above.
+
+`LICENSE-MIT` (sha2 0.11.3): the same text as `LICENSE-MIT` (sha2 0.11.1) above.
 
 ## sha2 0.9.9
 

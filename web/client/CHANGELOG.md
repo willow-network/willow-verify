@@ -1,5 +1,38 @@
 # Changes
 
+## 0.4.2
+
+- **OP Mainnet, Unichain and Ink after Upgrade 22.** Their `committed` and `final` anchors read the
+  dispute game registry each chain's OptimismPortal names at the time, so games of the shared
+  factory Upgrade 22 moves them to verify; a game still in the old registry counts as `final` only
+  if it resolved before the move. OP's ZK dispute game (type 10) is accepted beside type 9.
+- **Proposers pinned:** OP Mainnet's `0xc27b…5bE0` (its games since about 2026-11-18 were declined
+  at `committed`; Upgrade 22 makes it Unichain's too) and Soneium's `0x49Cc…9B37` (its games since
+  the rotation of 2026-11-19 were declined at `committed`). The old proposers stay pinned for the
+  games they made.
+- **OP-stack Lagoon blocks:** a block's post-execution transaction (type `0x7D`) and its receipt
+  are checked against the block's roots, and calls after Lagoon run with its BLS12-381 gas caps.
+- **Robinhood Chain calls at ArbOS 51** (blocks 0 to 64,714) run as Nitro runs them.
+- **Ethereum's Gloas fork:** the light client, anchors and proposer-level heads read Gloas's
+  formats (checked on Sepolia). They take effect with mainnet's fork epoch, set in a later release.
+- **Parity `vmTrace` as erigon writes it.** In `trace_call`, `trace_replayTransaction` and
+  `trace_replayBlockTransactions` with `vmTrace`, an op's `used` is now the gas left after it, `mem`
+  appears only where the op wrote memory, and a halted op has `ex: null`. The proof format is
+  unchanged (`willow-trace-v1`); 0.4.1 renders the previous `vmTrace` from it (`used` before the op,
+  `mem` on every op).
+- **Struct logs' `returnData`** (`enableReturnData`): a step carries the data the last call
+  returned, as geth and reth write it, and `0x` where nothing has returned yet. 0.4.1 put the
+  call's final return data on every step. Every other trace is unchanged.
+- **Ethereum traces need 0.4.2.** Willow's servers now run the same EVM (revm 43) and prove the
+  state a block reads. 0.4.1 also reads every account and slot a transaction's access list names
+  before it runs, so it refuses (`missing-read`) the traces of a block whose access lists name
+  state that no transaction reads.
+- **Ethereum's Amsterdam (Glamsterdam) rules** for `eth_call`, `eth_estimateGas` and traces from
+  mainnet's activation, set with its Gloas epoch; checked against Sepolia, on Amsterdam since
+  2026-10-06.
+- **Starting point:** ships Ethereum's checkpoint at slot 15,753,216 (2026-11-28, the same
+  bootstrap at two beacon APIs).
+
 ## 0.4.1
 
 - **Robinhood Chain calls with 16 to 32 KB of data verify.** Nitro prices a call's L1 data by the

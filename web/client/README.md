@@ -1,6 +1,6 @@
 # @willow-network/rpc
 
-A drop-in verifying client for Willow's RPC: a viem transport and an ethers v6 provider. For every
+A drop-in verifying client for Willow's verifiable RPC: a viem transport and an ethers v6 provider. For every
 request it fetches a proof, verifies it, and returns the standard JSON-RPC response built from the
 proven data alone.
 

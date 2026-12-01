@@ -57,6 +57,9 @@ pub fn key(index: usize) -> Vec<u8> {
 
 
 
+
+
+
 pub fn verify(root: &[u8; 32], index: usize, proof: &[Vec<u8>]) -> Result<Vec<u8>> {
     ensure!(index < MAX_ITEMS, "item index {index} is past {MAX_ITEMS}");
     let k = key(index);
@@ -71,6 +74,7 @@ pub fn verify(root: &[u8; 32], index: usize, proof: &[Vec<u8>]) -> Result<Vec<u8
     .map_err(|e| anyhow::anyhow!("alloy-trie rejects the proof the walk accepted: {e}"))?;
     Ok(value)
 }
+
 
 
 
@@ -100,21 +104,29 @@ pub fn walk(root: &[u8; 32], key: &[u8], proof: &[Vec<u8>]) -> Result<Vec<u8>> {
                     .with_context(|| format!("proof node {n}: a branch below the key"))?;
                 for (i, (child, list)) in items[..16].iter().enumerate() {
                     ensure!(
-                        !list && (child.is_empty() || child.len() == 32),
-                        "proof node {n}: branch child {i} is not a hash"
+                        (!list && (child.is_empty() || child.len() == 32))
+                            || (*list && child.len() + 1 < 32),
+                        "proof node {n}: branch child {i} is not a hash or an inline node"
                     );
                 }
                 ensure!(
                     items[16].0.is_empty() && !items[16].1,
                     "proof node {n}: a branch with a value"
                 );
-                let child = items[next as usize].0;
+                let (child, inline) = items[next as usize];
                 ensure!(
-                    !child.is_empty(),
+                    inline || !child.is_empty(),
                     "proof node {n}: no child at nibble {next:x}: the key is not in the trie"
                 );
-                want = child.try_into().expect("32 bytes");
                 at += 1;
+                if inline {
+
+                    ensure!(n + 1 == proof.len(), "proof nodes after an inline leaf");
+                    return inline_leaf(child, &nibbles[at..]).with_context(|| {
+                        format!("proof node {n}: the inline child at nibble {next:x}")
+                    });
+                }
+                want = child.try_into().expect("32 bytes");
             }
             2 => {
                 let (path, list) = items[0];
@@ -158,4 +170,27 @@ pub fn walk(root: &[u8; 32], key: &[u8], proof: &[Vec<u8>]) -> Result<Vec<u8>> {
         }
     }
     bail!("the proof ends before the item's leaf")
+}
+
+
+
+fn inline_leaf(payload: &[u8], rest: &[u8]) -> Result<Vec<u8>> {
+    let items = rlp_list_items(payload)?;
+    ensure!(items.len() == 2, "an inline node of {} items", items.len());
+    let ((path, plist), (value, vlist)) = (items[0], items[1]);
+    ensure!(
+        !plist && !vlist && !path.is_empty(),
+        "an inline node is not a leaf"
+    );
+    let flag = path[0] >> 4;
+    ensure!(flag == 2 || flag == 3, "an inline node is not a leaf");
+    let mut seg = Vec::with_capacity(2 * path.len());
+    if flag == 3 {
+        seg.push(path[0] & 0x0f);
+    } else {
+        ensure!(path[0] & 0x0f == 0, "an inline leaf's path padding");
+    }
+    seg.extend(path[1..].iter().flat_map(|b| [b >> 4, b & 0x0f]));
+    ensure!(seg == rest, "an inline leaf for another key");
+    Ok(value.to_vec())
 }

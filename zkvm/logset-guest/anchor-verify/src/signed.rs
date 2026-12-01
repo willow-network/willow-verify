@@ -205,7 +205,7 @@ pub fn confirm_signed(
         .get("signed")
         .ok_or_else(|| bad("the anchor has no signed block"))?;
     let at = |to: Address, sig: &str, args: &[[u8; 32]]| {
-        call::call(&state, &l1, to, calldata(sig, args))
+        call::call_on(&state, &l1, lc.net.chain_id(), to, calldata(sig, args))
     };
 
     let (top_number, top_hash, signer) = match chain.key {
@@ -238,7 +238,9 @@ pub fn confirm_signed(
             inbox,
             first_block,
             signed,
-            &|to: Address, data: alloy_primitives::Bytes| call::call(&state, &l1, to, data),
+            &|to: Address, data: alloy_primitives::Bytes| {
+                call::call_on(&state, &l1, lc.net.chain_id(), to, data)
+            },
         )?,
     };
 

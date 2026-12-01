@@ -16,7 +16,8 @@ use revm::handler::instructions::EthInstructions;
 use revm::interpreter::interpreter::EthInterpreter;
 use revm::interpreter::interpreter_types::RuntimeFlag;
 use revm::interpreter::{
-    instruction_table, Host, Instruction, InstructionContext, InstructionResult,
+    instruction_table, Host, Instruction, InstructionContext, InstructionExecResult,
+    InstructionResult,
 };
 use revm::primitives::hardfork::SpecId;
 use revm::primitives::U256;
@@ -25,10 +26,11 @@ use revm::primitives::U256;
 pub fn guard<H: Host>(instructions: &mut EthInstructions<EthInterpreter, H>) {
     macro_rules! wrap {
         ($($op:ident),*) => {$({
-            let old = instructions.instruction_table[opcode::$op as usize];
+            let gas = instructions.gas_table()[opcode::$op as usize];
             instructions.insert_instruction(
                 opcode::$op,
-                Instruction::new(guarded::<{ opcode::$op }, H>, old.static_gas()),
+                Instruction::new(guarded::<{ opcode::$op }, H>),
+                gas,
             );
         })*};
     }
@@ -59,7 +61,9 @@ pub fn guard<H: Host>(instructions: &mut EthInstructions<EthInterpreter, H>) {
 }
 
 
-fn guarded<const OP: u8, H: Host>(ctx: InstructionContext<'_, H, EthInterpreter>) {
+fn guarded<const OP: u8, H: Host>(
+    ctx: InstructionContext<'_, H, EthInterpreter>,
+) -> InstructionExecResult {
     let verdict = {
         let stack = &ctx.interpreter.stack;
         classify(
@@ -70,7 +74,7 @@ fn guarded<const OP: u8, H: Host>(ctx: InstructionContext<'_, H, EthInterpreter>
         )
     };
     match verdict {
-        Some(result) => ctx.interpreter.halt(result),
+        Some(result) => Err(result),
         None => {
             let original = const { instruction_table::<EthInterpreter, H>()[OP as usize] };
             original.execute(ctx)

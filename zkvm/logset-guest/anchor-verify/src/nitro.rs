@@ -117,7 +117,11 @@ fn on_rollup(
     sig: &str,
     arg: [u8; 32],
 ) -> Result<alloy_primitives::Bytes, Failure> {
-    call::call(state, l1, chain.rollup, calldata(sig, &[arg]))
+    let l1_chain = match crate::l2::on_sepolia(chain.chain_id) {
+        true => crate::lc::sepolia::CHAIN_ID,
+        false => 1,
+    };
+    call::call_on(state, l1, l1_chain, chain.rollup, calldata(sig, &[arg]))
 }
 
 

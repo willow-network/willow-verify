@@ -6,8 +6,9 @@
 
 
 
+
 use crate::exec::{arbos_word, fail, refuse, NitroCtx};
-use crate::precompiles::ARBOS_PRECOMPILES;
+use crate::precompiles::arbos_precompiles;
 use crate::state::{low64, SLOTS};
 use revm::bytecode::opcode;
 use revm::bytecode::Bytecode;
@@ -15,7 +16,9 @@ use revm::context_interface::JournalTr;
 use revm::handler::instructions::EthInstructions;
 use revm::interpreter::interpreter::EthInterpreter;
 use revm::interpreter::interpreter_types::LegacyBytecode;
-use revm::interpreter::{instruction_table, Instruction, InstructionContext, InstructionResult};
+use revm::interpreter::{
+    instruction_table, Instruction, InstructionContext, InstructionExecResult, InstructionResult,
+};
 use revm::primitives::U256;
 use revm::Database;
 
@@ -26,22 +29,24 @@ const STYLUS_MARKER: u8 = 0xEF;
 
 
 pub(crate) fn install<DB: Database>(table: &mut EthInstructions<EthInterpreter, NitroCtx<DB>>) {
-    let base = instruction_table::<EthInterpreter, NitroCtx<DB>>();
-    table.insert_instruction(opcode::NUMBER, Instruction::new(number::<DB>, 2));
-    table.insert_instruction(opcode::BLOCKHASH, Instruction::new(blockhash::<DB>, 20));
-    table.insert_instruction(opcode::GASPRICE, Instruction::new(exec_base_fee::<DB>, 2));
-    table.insert_instruction(opcode::BASEFEE, Instruction::new(exec_base_fee::<DB>, 2));
+    table.insert_instruction(opcode::NUMBER, Instruction::new(number::<DB>), 2);
+    table.insert_instruction(opcode::BLOCKHASH, Instruction::new(blockhash::<DB>), 20);
+    table.insert_instruction(opcode::GASPRICE, Instruction::new(exec_base_fee::<DB>), 2);
+    table.insert_instruction(opcode::BASEFEE, Instruction::new(exec_base_fee::<DB>), 2);
     table.insert_instruction(
         opcode::BLOBBASEFEE,
-        Instruction::new(blob_base_fee::<DB>, 2),
+        Instruction::new(blob_base_fee::<DB>),
+        2,
     );
-    table.insert_instruction(STYLUS_MARKER, Instruction::new(stylus_marker::<DB>, 0));
-    table.insert_instruction(opcode::INVALID, Instruction::new(invalid::<DB>, 0));
+    table.insert_instruction(STYLUS_MARKER, Instruction::new(stylus_marker::<DB>), 0);
+    table.insert_instruction(opcode::INVALID, Instruction::new(invalid::<DB>), 0);
     macro_rules! guard {
         ($($op:ident),*) => {$(
+            let gas = table.gas_table()[opcode::$op as usize];
             table.insert_instruction(
                 opcode::$op,
-                Instruction::new(guarded::<{ opcode::$op }, DB>, base[opcode::$op as usize].static_gas()),
+                Instruction::new(guarded::<{ opcode::$op }, DB>),
+                gas,
             );
         )*};
     }
@@ -71,22 +76,23 @@ pub(crate) fn install<DB: Database>(table: &mut EthInstructions<EthInterpreter, 
     );
 }
 
-fn push<DB: Database>(c: Ctx<'_, DB>, v: U256) {
+fn push<DB: Database>(c: Ctx<'_, DB>, v: U256) -> InstructionExecResult {
     if !c.interpreter.stack.push(v) {
-        c.interpreter.halt(InstructionResult::StackOverflow);
+        return Err(InstructionResult::StackOverflow);
     }
+    Ok(())
 }
 
 
-fn state_failed<DB: Database>(c: Ctx<'_, DB>, e: DB::Error) {
+fn state_failed<DB: Database>(c: Ctx<'_, DB>, e: DB::Error) -> InstructionExecResult {
     fail(c.host, e);
-    c.interpreter.halt(InstructionResult::FatalExternalError);
+    Err(InstructionResult::FatalExternalError)
 }
 
 
-fn refused<DB: Database>(c: Ctx<'_, DB>, why: String) {
+fn refused<DB: Database>(c: Ctx<'_, DB>, why: String) -> InstructionExecResult {
     refuse(c.host, why);
-    c.interpreter.halt(InstructionResult::FatalExternalError);
+    Err(InstructionResult::FatalExternalError)
 }
 
 
@@ -100,7 +106,7 @@ fn l1_block<DB: Database>(host: &mut NitroCtx<DB>) -> Result<u64, DB::Error> {
 }
 
 
-fn number<DB: Database>(c: Ctx<'_, DB>) {
+fn number<DB: Database>(c: Ctx<'_, DB>) -> InstructionExecResult {
     match l1_block(c.host) {
         Ok(n) => push(c, U256::from(n)),
         Err(e) => state_failed(c, e),
@@ -109,10 +115,9 @@ fn number<DB: Database>(c: Ctx<'_, DB>) {
 
 
 
-fn blockhash<DB: Database>(c: Ctx<'_, DB>) {
-    let n = match c.interpreter.stack.pop() {
-        Ok(n) => n,
-        Err(result) => return c.interpreter.halt(result),
+fn blockhash<DB: Database>(c: Ctx<'_, DB>) -> InstructionExecResult {
+    let Some([n]) = c.interpreter.stack.popn() else {
+        return Err(InstructionResult::StackUnderflow);
     };
     let Ok(n) = u64::try_from(n) else {
         return push(c, U256::ZERO);
@@ -131,18 +136,18 @@ fn blockhash<DB: Database>(c: Ctx<'_, DB>) {
 }
 
 
-fn exec_base_fee<DB: Database>(c: Ctx<'_, DB>) {
+fn exec_base_fee<DB: Database>(c: Ctx<'_, DB>) -> InstructionExecResult {
     let fee = c.host.chain.exec_base_fee;
-    push(c, fee);
+    push(c, fee)
 }
 
 
 
-fn blob_base_fee<DB: Database>(c: Ctx<'_, DB>) {
+fn blob_base_fee<DB: Database>(c: Ctx<'_, DB>) -> InstructionExecResult {
     if c.host.journaled_state.depth() <= 1 {
         c.host.chain.blob_outermost = true;
     }
-    c.interpreter.halt(InstructionResult::OpcodeNotFound);
+    Err(InstructionResult::OpcodeNotFound)
 }
 
 
@@ -152,7 +157,7 @@ fn code_account<DB: Database>(c: &Ctx<'_, DB>) -> Option<revm::primitives::Addre
 }
 
 
-fn stylus_marker<DB: Database>(c: Ctx<'_, DB>) {
+fn stylus_marker<DB: Database>(c: Ctx<'_, DB>) -> InstructionExecResult {
     let code = c.interpreter.bytecode.bytecode_slice();
     let stylus =
         code.len() >= 4 && code[0] == 0xEF && code[1] == 0xF0 && matches!(code[2], 0x00 | 0x02);
@@ -163,20 +168,24 @@ fn stylus_marker<DB: Database>(c: Ctx<'_, DB>) {
             format!("it runs the Stylus program at {}", at.to_checksum(None)),
         );
     }
-    c.interpreter.halt(InstructionResult::OpcodeNotFound);
+    Err(InstructionResult::OpcodeNotFound)
 }
 
 
-fn invalid<DB: Database>(c: Ctx<'_, DB>) {
+
+fn invalid<DB: Database>(c: Ctx<'_, DB>) -> InstructionExecResult {
     if let Some(at) = code_account(&c) {
-        let delegate = match c.host.journaled_state.load_account_code(at) {
-            Ok(account) => match &account.data.info.code {
-                Some(Bytecode::Eip7702(d)) => Some(d.delegated_address),
-                _ => None,
-            },
+        let delegate = match c.host.journaled_state.load_account_with_code(at) {
+            Ok(account) => account
+                .data
+                .info
+                .code
+                .as_ref()
+                .and_then(Bytecode::eip7702_address),
             Err(e) => return state_failed(c, e),
         };
-        if let Some(delegate) = delegate.filter(|d| ARBOS_PRECOMPILES.contains(d)) {
+        let arbos = arbos_precompiles(c.host.chain.arbos_version);
+        if let Some(delegate) = delegate.filter(|d| arbos.contains(d)) {
             return refused(
                 c,
                 format!(
@@ -186,7 +195,7 @@ fn invalid<DB: Database>(c: Ctx<'_, DB>) {
             );
         }
     }
-    c.interpreter.halt(InstructionResult::InvalidFEOpcode);
+    Err(InstructionResult::InvalidFEOpcode)
 }
 
 
@@ -279,13 +288,13 @@ fn memory_verdict<DB: Database>(op: u8, c: &Ctx<'_, DB>) -> Option<InstructionRe
 }
 
 
-fn guarded<const OP: u8, DB: Database>(c: Ctx<'_, DB>) {
+fn guarded<const OP: u8, DB: Database>(c: Ctx<'_, DB>) -> InstructionExecResult {
     if OP == opcode::RETURN && deploys_stylus(&c) {
         return refused(c, "it deploys a Stylus program".into());
     }
     if let Some(result) = memory_verdict(OP, &c) {
-        return c.interpreter.halt(result);
+        return Err(result);
     }
     let original = const { instruction_table::<EthInterpreter, NitroCtx<DB>>()[OP as usize] };
-    original.execute(c);
+    original.execute(c)
 }

@@ -45,13 +45,15 @@ pub struct Chain {
 
     forks: &'static [(u64, OpSpecId)],
 
+    lagoon: Option<u64>,
+
 
     next: Option<(&'static str, u64)>,
 }
 
 
 const KARST: u64 = 1_783_526_401;
-const LAGOON: Option<(&str, u64)> = Some(("Lagoon", 1_799_683_201));
+const LAGOON: Option<u64> = Some(1_799_683_201);
 
 
 pub const CHAINS: [Chain; 5] = [
@@ -66,7 +68,8 @@ pub const CHAINS: [Chain; 5] = [
             (1_764_691_201, OpSpecId::JOVIAN),
             (KARST, OpSpecId::KARST),
         ],
-        next: LAGOON,
+        lagoon: LAGOON,
+        next: None,
     },
 
     Chain {
@@ -83,7 +86,8 @@ pub const CHAINS: [Chain; 5] = [
             (1_764_691_201, OpSpecId::JOVIAN),
             (KARST, OpSpecId::KARST),
         ],
-        next: LAGOON,
+        lagoon: LAGOON,
+        next: None,
     },
 
     Chain {
@@ -96,7 +100,8 @@ pub const CHAINS: [Chain; 5] = [
             (1_764_691_201, OpSpecId::JOVIAN),
             (KARST, OpSpecId::KARST),
         ],
-        next: LAGOON,
+        lagoon: LAGOON,
+        next: None,
     },
 
     Chain {
@@ -111,6 +116,7 @@ pub const CHAINS: [Chain; 5] = [
             (1_777_593_600, OpSpecId::JOVIAN),
             (1_789_992_000, OpSpecId::KARST),
         ],
+        lagoon: None,
         next: None,
     },
 
@@ -124,7 +130,8 @@ pub const CHAINS: [Chain; 5] = [
             (1_764_691_201, OpSpecId::JOVIAN),
             (KARST, OpSpecId::KARST),
         ],
-        next: LAGOON,
+        lagoon: LAGOON,
+        next: None,
     },
 ];
 
@@ -154,6 +161,12 @@ impl Chain {
                 )
             })
     }
+}
+
+
+
+pub fn lagoon(chain_id: u64, timestamp: u64) -> bool {
+    chain(chain_id).is_some_and(|c| c.lagoon.is_some_and(|t| timestamp >= t))
 }
 
 
@@ -585,7 +598,10 @@ pub fn measured(
         .with_block(block_env)
         .with_cfg(cfg)
         .build_op()
-        .with_precompiles(precompiles::OpPrecompileSet::new(spec));
+        .with_precompiles(precompiles::OpPrecompileSet::with_lagoon(
+            spec,
+            lagoon(block.chain_id, block.timestamp),
+        ));
     memguard::guard(&mut evm.0.instruction);
     match evm.transact(tx) {
         Ok(r) => {
@@ -643,6 +659,9 @@ fn not_run(outcome: Outcome) -> Measured {
         intrinsic: false,
     }
 }
+
+
+
 
 
 
@@ -810,6 +829,9 @@ fn apply_account(
     db.commit(AddressMap::from_iter([(address, account)]));
     Ok(())
 }
+
+
+
 
 
 

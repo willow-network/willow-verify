@@ -2995,6 +2995,10 @@ const WETH_WITHDRAWAL = '0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a
 // the zero address for ETH; amountIn includes the fee, which is in ETH for a swap to ETH.
 const ORDER_FILLED = '0xfb6c56e214cadb4768595d6c38ec36861d571a297ad429eb15de3b9f2f7fe09f';
 const ZERO = '0x0000000000000000000000000000000000000000';
+// From Glamsterdam (EIP-7708) every transfer of the chain's coin is a Transfer log from the system address.
+const SYSTEM_ADDRESS = '0xfffffffffffffffffffffffffffffffffffffffe';
+// When each chain's receipts started logging every coin transfer (unix seconds; Sepolia's from its block 11,856,337): Ethereum's is unscheduled.
+const COIN_LOGS_FROM = { 1: null, 11155111: 1791294816 };
 const EVENTS = {
   [ORDER_FILLED]: 'Order filled',
   [TRANSFER]: 'Transfer',
@@ -3203,7 +3207,14 @@ function ordersOf(receipt) {
     }));
 }
 
-/// The token movements in a proven receipt's logs: ERC-20 and NFT transfers, and WETH wraps.
+/// Whether a chain's receipts log every transfer of its coin at block time `time`.
+function coinLogged(ch, time) {
+  const from = COIN_LOGS_FROM[ch.id];
+  return from != null && Number.isSafeInteger(time) && time >= from;
+}
+
+/// The token movements in a proven receipt's logs: the chain's coin where its receipts log it,
+/// ERC-20 and NFT transfers, and WETH wraps.
 function movementsOf(receipt) {
   const out = [];
   const logs = Array.isArray(receipt && receipt.logs) ? receipt.logs : [];
@@ -3212,7 +3223,9 @@ function movementsOf(receipt) {
     if (!l || !Array.isArray(l.topics) || typeof l.address !== 'string') continue;
     const t0 = lower(l.topics[0]);
     const data = typeof l.data === 'string' ? l.data : '';
-    if (t0 === TRANSFER && l.topics.length === 3 && data.length === 66) {
+    if (t0 === TRANSFER && lower(l.address) === SYSTEM_ADDRESS && l.topics.length === 3 && data.length === 66) {
+      out.push({ kind: 'native', token: ZERO, from: topicAddr(l.topics[1]), to: topicAddr(l.topics[2]), amount: BigInt(data) });
+    } else if (t0 === TRANSFER && l.topics.length === 3 && data.length === 66) {
       out.push({ kind: 'erc20', token: lower(l.address), from: topicAddr(l.topics[1]), to: topicAddr(l.topics[2]), amount: BigInt(data) });
     } else if (t0 === TRANSFER && l.topics.length === 4) {
       out.push({ kind: 'nft', token: lower(l.address), from: topicAddr(l.topics[1]), to: topicAddr(l.topics[2]), id: BigInt(l.topics[3]) });
@@ -3221,6 +3234,21 @@ function movementsOf(receipt) {
     }
   }
   return out;
+}
+
+/// What a transaction settled for its sender, netted per token (ZERO, the chain's coin), payments
+/// first: its token movements, and the coin it sent as `value` or, where `logged`, as logged.
+function settledFor(moves, sender, value, logged) {
+  const net = new Map();
+  const add = (key, amount) => net.set(key, (net.get(key) || 0n) + amount);
+  if (!logged) add(ZERO, -value);
+  for (const m of moves) if ((m.kind === 'erc20' || (m.kind === 'native' && logged)) && m.from !== m.to) {
+    if (m.from === sender) add(m.token, -m.amount);
+    if (m.to === sender) add(m.token, m.amount);
+  }
+  const settled = [];
+  for (const [t, a] of net) if (a !== 0n) settled.push([a < 0n ? 'Paid' : 'Received', a < 0n ? -a : a, t]);
+  return settled.sort((x, y) => (x[0] === y[0] ? 0 : x[0] === 'Paid' ? -1 : 1));
 }
 
 /// The page's link view for a transaction: the proof of its receipt (which carries the
@@ -3415,13 +3443,6 @@ function receiptSkeleton(ch) {
       else if (unanchored(anchor, ch)) setSeal('warn', `Proof valid, block not verified against ${anchorChain(ch)}`, '');
       else setSeal('ok', [`${what} `, el('em', {}, 'verified')], '');
 
-      // The sender's own movements, netted per token: what the transaction settled for them.
-      const net = new Map();
-      const add = (key, amount) => net.set(key, (net.get(key) || 0n) + amount);
-      for (const m of moves) if (m.kind === 'erc20' && m.from !== m.to) {
-        if (m.from === sender) add(m.token, -m.amount);
-        if (m.to === sender) add(m.token, m.amount);
-      }
       // A reverted transaction moved no value: only its fee was paid.
       const value = ok ? big(txn.value) || 0n : 0n;
       const known = KNOWN_TOKENS[ch.id] || {};
@@ -3460,10 +3481,7 @@ function receiptSkeleton(ch) {
         if (o.fee > 0n) lines.push(line('Fee', `${amountText(o.fee, decimalsOf(feeToken))} ${tokenParts(feeToken)[0]}`));
       }
       if (!orders.length) {
-        const settled = [];
-        if (value > 0n) settled.push(['Paid', value, ZERO]);
-        for (const [t, a] of net) if (a !== 0n) settled.push([a < 0n ? 'Paid' : 'Received', a < 0n ? -a : a, t]);
-        settled.sort((x, y) => (x[0] === y[0] ? 0 : x[0] === 'Paid' ? -1 : 1));
+        const settled = settledFor(moves, sender, value, coinLogged(ch, rep.block.timestamp));
         for (const [verb, units, t] of settled) lines.push(line(verb, amount(units, t), verb === 'Paid' ? 'out' : 'in'));
       }
       seal.querySelector('.seal-date').textContent = time ? `${time.date}, ${time.time} · ${ch.name}` : ch.name;
@@ -3501,7 +3519,7 @@ function receiptSkeleton(ch) {
           // The symbol alone keeps each row on one line; the token's address is on hover.
           const sym = tokenParts(m.token)[0];
           const who = (a) => (a === trader ? 'trader' : a === sender ? 'sender' : shortAddr(a));
-          if (m.kind === 'erc20') return el('li', {}, el('span', { class: 'move-amt' }, `${amountText(m.amount, decimalsOf(m.token))} `, el('span', { class: 'settle-sym', title: m.token }, sym)), el('span', { class: 'move-way' }, `${who(m.from)} → ${who(m.to)}`));
+          if (m.kind === 'erc20' || m.kind === 'native') return el('li', {}, el('span', { class: 'move-amt' }, `${amountText(m.amount, decimalsOf(m.token))} `, el('span', { class: 'settle-sym', title: m.token }, sym)), el('span', { class: 'move-way' }, `${who(m.from)} → ${who(m.to)}`));
           if (m.kind === 'nft') return el('li', {}, el('span', { class: 'move-amt' }, `#${m.id.toString()} `, el('span', { class: 'settle-sym', title: m.token }, shortAddr(m.token))), el('span', { class: 'move-way' }, `${who(m.from)} → ${who(m.to)}`));
           return el('li', {}, el('span', { class: 'move-amt' }, `${amountText(m.amount, 18)} `, el('span', { class: 'settle-sym', title: m.token }, m.kind === 'wrap' ? `${nativeOf(ch)} → W${nativeOf(ch)}` : `W${nativeOf(ch)} → ${nativeOf(ch)}`)), el('span', { class: 'move-way' }, `${m.kind === 'wrap' ? 'wrapped' : 'unwrapped'} by ${who(m.by)}`));
         })));

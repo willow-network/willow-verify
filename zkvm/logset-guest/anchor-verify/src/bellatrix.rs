@@ -10,7 +10,9 @@
 
 
 
-use beacon_cl_core::fork::{branch_root, depth_for_gindex, state_tree_depth, verify_branch};
+use beacon_cl_core::fork::{
+    branch_root, depth_for_gindex, state_position_gindex, verify_branch, ForkVersion,
+};
 use beacon_cl_core::ssz::{merkleize, Bytes32};
 use window_anchor_core::blob::{BLOB_MAGIC, OFF_PATH_KIND};
 use window_anchor_core::{
@@ -145,8 +147,21 @@ pub fn decode(blob: &[u8]) -> Result<Witness, Error> {
 
 
 pub fn gindex(depth: usize, target_slot: u64) -> u64 {
+    from_field((1u64 << depth) + HISTORICAL_ROOTS_POSITION, target_slot)
+}
+
+
+pub fn gindex_at(fork: ForkVersion, target_slot: u64) -> u64 {
+    from_field(
+        state_position_gindex(fork, HISTORICAL_ROOTS_POSITION as usize),
+        target_slot,
+    )
+}
+
+
+fn from_field(field: u64, target_slot: u64) -> u64 {
     let period = target_slot / SLOTS_PER_HISTORICAL_ROOT;
-    let mut g = (1u64 << depth) + HISTORICAL_ROOTS_POSITION;
+    let mut g = field;
     g *= 2; // the list's data, beside its length
     g = (g << HISTORICAL_ROOTS_DEPTH) | period;
     g *= 2; // HistoricalBatch.block_roots, beside state_roots
@@ -171,8 +186,7 @@ pub fn run(blob: &[u8]) -> Result<Statement, Error> {
         PAYLOAD_TO_BLOCK_ROOT_GINDEX,
     )
     .ok_or(Error::Branch)?;
-    let depth = state_tree_depth(fork);
-    let g = gindex(depth, w.target_slot);
+    let g = gindex_at(fork, w.target_slot);
     let expected = depth_for_gindex(g);
     if w.siblings.len() != expected {
         return Err(Error::SiblingCount {

@@ -53,6 +53,16 @@ pub enum Error {
 
 
     BlockNumberLeafNotCanonical,
+
+    TargetShapeForkMismatch { target_slot: u64 },
+
+    HeaderTooLong { len: usize },
+
+    HeaderNotParentBlock,
+
+    HeaderMalformed,
+
+    BidBranchInvalid,
 }
 
 impl fmt::Display for Error {
@@ -61,7 +71,7 @@ impl fmt::Display for Error {
             Error::BadMagic { got } => {
                 write!(
                     f,
-                    "bad witness magic 0x{got:08x}, expected 0x57414e31 (WAN1)"
+                    "bad witness magic 0x{got:08x}, expected 0x57414e31 (WAN1) or 0x57414e32 (WAN2)"
                 )
             }
             Error::Truncated { field, need, have } => write!(
@@ -121,6 +131,22 @@ impl fmt::Display for Error {
             Error::BlockNumberLeafNotCanonical => write!(
                 f,
                 "block_number leaf has non-zero bytes above the low 8 (not a canonical uint64 leaf)"
+            ),
+            Error::TargetShapeForkMismatch { target_slot } => write!(
+                f,
+                "target slot {target_slot}'s block is proven through its payload before Gloas and its bid from Gloas"
+            ),
+            Error::HeaderTooLong { len } => {
+                write!(f, "a {len}-byte execution header is over the limit")
+            }
+            Error::HeaderNotParentBlock => write!(
+                f,
+                "the execution header does not hash to the bid's parent block hash"
+            ),
+            Error::HeaderMalformed => write!(f, "the execution header is not a canonical RLP header"),
+            Error::BidBranchInvalid => write!(
+                f,
+                "the bid's parent block hash does not reach the target block root"
             ),
         }
     }

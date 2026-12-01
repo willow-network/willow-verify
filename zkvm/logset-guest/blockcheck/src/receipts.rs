@@ -29,8 +29,14 @@ pub struct Log {
 
 
 pub use logset_chains::{
-    DEPOSIT_TX_TYPE, FEE_CURRENCY_TX_TYPE, NITRO_TX_TYPES, STATE_SYNC_TX_TYPE,
+    lagoon_time, DEPOSIT_TX_TYPE, FEE_CURRENCY_TX_TYPE, NITRO_TX_TYPES, POST_EXEC_TX_TYPE,
+    POST_EXEC_VERSION, STATE_SYNC_TX_TYPE,
 };
+
+
+pub fn post_exec_allowed(chain_id: u64) -> bool {
+    logset_chains::receipt_gate(chain_id).post_exec
+}
 
 pub fn deposits_allowed(chain_id: u64) -> bool {
     logset_chains::receipt_gate(chain_id).deposits
@@ -54,6 +60,15 @@ pub fn state_sync_allowed(chain_id: u64) -> bool {
 pub fn pol_allowed(chain_id: u64) -> bool {
     logset_chains::receipt_gate(chain_id).pol
 }
+
+
+
+
+
+
+
+
+
 
 
 
@@ -421,9 +436,10 @@ pub fn logs_from_value(value: &[u8], chain_id: u64) -> Result<Vec<Log>> {
     let fee_currency = first == FEE_CURRENCY_TX_TYPE && fee_currency_allowed(chain_id);
     let pol = first == DEPOSIT_TX_TYPE && pol_allowed(chain_id);
     let state_sync = first == STATE_SYNC_TX_TYPE && state_sync_allowed(chain_id);
+    let post_exec = first == POST_EXEC_TX_TYPE && post_exec_allowed(chain_id);
     let body = match first {
         0x01..=0x04 => &value[1..],
-        _ if deposit || nitro || fee_currency || pol || state_sync => &value[1..],
+        _ if deposit || nitro || fee_currency || pol || state_sync || post_exec => &value[1..],
         0x00 => bail!("receipt value starts with a 0x00 type byte"),
         0x05..=0x7f => bail!("unsupported EIP-2718 receipt type 0x{first:02x}"),
         _ => value,
@@ -475,6 +491,12 @@ pub fn logs_from_value(value: &[u8], chain_id: u64) -> Result<Vec<Log>> {
     );
     let _ = fixed::<256>(fields[2].0, "logsBloom")?;
     ensure!(fields[3].1, "receipt logs field is not a list");
+    if post_exec {
+        ensure!(
+            status == [1] && fields[3].0.is_empty(),
+            "a post-exec receipt is not status 1 with no logs"
+        );
+    }
 
     let mut out = Vec::new();
     for (log_payload, is_list) in rlp_list_items(fields[3].0)? {
@@ -501,6 +523,37 @@ pub fn logs_from_value(value: &[u8], chain_id: u64) -> Result<Vec<Log>> {
     }
     Ok(out)
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

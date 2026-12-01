@@ -25,6 +25,7 @@ const PARALLEL_VALUES: usize = 64;
 
 
 
+
 pub fn ordered_root(values: &[Vec<u8>]) -> Result<[u8; 32]> {
     ensure!(
         values.len() <= MAX_VALUES,
@@ -32,6 +33,9 @@ pub fn ordered_root(values: &[Vec<u8>]) -> Result<[u8; 32]> {
         values.len()
     );
     let alloy = || alloy_trie::root::ordered_trie_root_encoded(values).0;
+    if values.iter().any(|v| v.len() < 32) {
+        return Ok(alloy());
+    }
     let willow = || willow_receipts_trie::build_trie(values).root;
 
     let (alloy_root, willow_root): ([u8; 32], [u8; 32]) = if values.len() >= PARALLEL_VALUES {
@@ -47,3 +51,26 @@ pub fn ordered_root(values: &[Vec<u8>]) -> Result<[u8; 32]> {
     );
     Ok(alloy_root)
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

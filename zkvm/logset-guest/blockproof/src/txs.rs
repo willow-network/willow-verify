@@ -19,8 +19,9 @@ use alloy::eips::Typed2718;
 use alloy::primitives::U256;
 use anyhow::{bail, ensure, Context, Result};
 use logset_blockcheck::receipts::{
-    deposits_allowed, fee_currency_allowed, nitro_allowed, pol_allowed, rlp_item, rlp_list_items,
-    state_sync_allowed, DEPOSIT_TX_TYPE, FEE_CURRENCY_TX_TYPE, NITRO_TX_TYPES, STATE_SYNC_TX_TYPE,
+    deposits_allowed, fee_currency_allowed, nitro_allowed, pol_allowed, post_exec_allowed,
+    rlp_item, rlp_list_items, state_sync_allowed, DEPOSIT_TX_TYPE, FEE_CURRENCY_TX_TYPE,
+    NITRO_TX_TYPES, POST_EXEC_TX_TYPE, STATE_SYNC_TX_TYPE,
 };
 
 
@@ -59,6 +60,8 @@ pub fn layout(ty: u8) -> Option<&'static [(&'static str, Kind)]> {
             ("isSystemTx", Bool),
             ("input", Bytes),
         ],
+
+        POST_EXEC_TX_TYPE => &[("input", Bytes)],
         _ if NITRO_TX_TYPES.contains(&ty) => return crate::nitro::layout(ty),
         _ => return None,
     })
@@ -231,6 +234,11 @@ impl Decoded {
 
 
 
+
+    pub fn is_post_exec(&self) -> bool {
+        matches!(self, Decoded::Table { ty, .. } if *ty == POST_EXEC_TX_TYPE)
+    }
+
     pub fn ty(&self) -> u8 {
         match self {
             Decoded::Eth(env) => env.ty(),
@@ -280,7 +288,8 @@ impl Decoded {
             Decoded::Table { ty, .. } => match *ty {
                 t if NITRO_TX_TYPES.contains(&t) => crate::nitro::to(self),
 
-                STATE_SYNC_TX_TYPE => Some([0; 20]),
+
+                STATE_SYNC_TX_TYPE | POST_EXEC_TX_TYPE => Some([0; 20]),
                 _ => self.address("to"),
             },
         }
@@ -342,6 +351,15 @@ pub fn decode(value: &[u8], chain_id: u64) -> Result<Decoded> {
         return Ok(Decoded::Table {
             ty: STATE_SYNC_TX_TYPE,
             fields: vec![],
+            pol: false,
+        });
+    }
+
+    if first == POST_EXEC_TX_TYPE && post_exec_allowed(chain_id) {
+        logset_blockcheck::transactions::post_exec_payload(value)?;
+        return Ok(Decoded::Table {
+            ty: POST_EXEC_TX_TYPE,
+            fields: vec![Field::Bytes(value[1..].to_vec())],
             pol: false,
         });
     }
@@ -423,7 +441,9 @@ pub fn sender(tx: &Decoded) -> Result<[u8; 20]> {
         Decoded::FeeCurrency(c) => c.sender(),
         Decoded::Table { ty, .. } if NITRO_TX_TYPES.contains(ty) => crate::nitro::sender(tx),
 
-        Decoded::Table { ty, .. } if *ty == STATE_SYNC_TX_TYPE => Ok([0; 20]),
+        Decoded::Table { ty, .. } if *ty == STATE_SYNC_TX_TYPE || *ty == POST_EXEC_TX_TYPE => {
+            Ok([0; 20])
+        }
         _ => tx.address("from").context("no from"),
     }
 }

@@ -128,6 +128,147 @@ pub fn mix_in_length(root: &Bytes32, length: u64) -> Bytes32 {
 
 
 
+const fn progressive_subtree_leaves(k: u32) -> u64 {
+    1u64 << (2 * k)
+}
+
+
+pub const fn progressive_slot(index: u64) -> (u32, u64) {
+    let mut k = 0u32;
+    let mut start = 0u64;
+    loop {
+        let size = progressive_subtree_leaves(k);
+        if index < start + size {
+            return (k, index - start);
+        }
+        start += size;
+        k += 1;
+    }
+}
+
+
+
+pub const fn progressive_chunk_gindex(index: u64) -> u64 {
+    let (k, offset) = progressive_slot(index);
+
+    let subtree_root = ((1u64 << (k + 1)) - 1) * 2;
+    (subtree_root << (2 * k)) | offset
+}
+
+
+pub const fn compose_gindex(outer: u64, inner: u64) -> u64 {
+    let depth = 63 - inner.leading_zeros();
+    (outer << depth) | (inner ^ (1u64 << depth))
+}
+
+
+
+pub const fn progressive_field_gindex(position: u64) -> u64 {
+    compose_gindex(2, progressive_chunk_gindex(position))
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

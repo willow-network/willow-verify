@@ -17,8 +17,8 @@ use crate::lc::{self, branch, dec, field, fixed, Finality, Header, LcHeader, Lig
 use crate::{Failure, Kind};
 use anchor_core::header::{compute_domain, compute_signing_root};
 use anchor_core::schedule::{fork_at_slot, fork_version_bytes};
-use beacon_cl_core::fork::{depth_for_gindex, verify_branch, ForkVersion};
-use beacon_cl_core::ssz::{merkleize, Bytes32};
+use beacon_cl_core::fork::{depth_for_gindex, state_position_gindex, verify_branch, ForkVersion};
+use beacon_cl_core::ssz::{compose_gindex, merkleize, progressive_chunk_gindex, Bytes32};
 use serde_json::Value;
 
 
@@ -46,7 +46,31 @@ fn bad(message: impl Into<String>) -> Failure {
 
 
 pub fn pubkey_gindex(index: u64) -> Option<u64> {
-    (index < 1 << REGISTRY_DEPTH).then(|| (((VALIDATORS_GINDEX * 2) << REGISTRY_DEPTH) | index) << 3)
+    (index < 1 << REGISTRY_DEPTH)
+        .then(|| (((VALIDATORS_GINDEX * 2) << REGISTRY_DEPTH) | index) << 3)
+}
+
+
+
+pub fn lookahead_gindex(fork: ForkVersion) -> Option<u64> {
+    match fork {
+        ForkVersion::Capella | ForkVersion::Deneb | ForkVersion::Electra => None,
+        ForkVersion::Fulu => Some(LOOKAHEAD_GINDEX),
+        ForkVersion::Gloas => Some(state_position_gindex(fork, 37)),
+    }
+}
+
+
+
+pub fn pubkey_gindex_at(fork: ForkVersion, index: u64) -> Option<u64> {
+    if fork != ForkVersion::Gloas {
+        return pubkey_gindex(index);
+    }
+
+    (index < 1 << 32).then(|| {
+        let data = state_position_gindex(fork, 11) * 2;
+        compose_gindex(data, progressive_chunk_gindex(index)) << 3
+    })
 }
 
 
@@ -94,9 +118,9 @@ pub fn confirm_proposed(
     }
     let block = LcHeader::parse(lc.net, field(proof, "block")?)?;
     let slot = block.beacon.slot;
-    let fork = fork_at_slot(slot)
-        .ok_or_else(|| rejected(format!("slot {slot} is before Capella")))?;
-    if fork != ForkVersion::Fulu {
+    let fork =
+        fork_at_slot(slot).ok_or_else(|| rejected(format!("slot {slot} is before Capella")))?;
+    if lookahead_gindex(fork).is_none() {
         return Err(Failure::new(
             Kind::Unreachable,
             format!("slot {slot}'s proposer is not in its beacon state before Fulu"),
@@ -138,12 +162,17 @@ pub fn confirm_proposed(
         None | Some(Value::Null) => head,
         Some(r) => lc.finality(field(r, "update")?, now)?.attested.beacon,
     };
-    if fork_at_slot(reference.slot) != Some(ForkVersion::Fulu) || reference.slot > slot {
+    let reference_fork = fork_at_slot(reference.slot);
+    let (Some(lookahead_g), false) = (
+        reference_fork.and_then(lookahead_gindex),
+        reference.slot > slot,
+    ) else {
         return Err(rejected(format!(
             "the reference state (slot {}) cannot name slot {slot}'s proposer",
             reference.slot
         )));
-    }
+    };
+    let reference_fork = reference_fork.expect("a lookahead gindex implies a fork");
     let start = reference.slot / SLOTS_PER_EPOCH * SLOTS_PER_EPOCH;
     let at = slot - start;
     if at >= LOOKAHEAD_LEN {
@@ -158,11 +187,11 @@ pub fn confirm_proposed(
     }
     let la = field(proof, "lookahead")?;
     let chunks = branch(la, "chunks", LOOKAHEAD_CHUNKS)?;
-    let la_branch = branch(la, "branch", depth_for_gindex(LOOKAHEAD_GINDEX))?;
+    let la_branch = branch(la, "branch", depth_for_gindex(lookahead_g))?;
     if !verify_branch(
         &merkleize(&chunks, 4),
         &la_branch,
-        LOOKAHEAD_GINDEX,
+        lookahead_g,
         &reference.state_root,
     ) {
         return Err(rejected(
@@ -183,7 +212,8 @@ pub fn confirm_proposed(
         return Err(rejected("the key proven is not the proposer's"));
     }
     let pubkey: [u8; 48] = fixed(v, "pubkey")?;
-    let g = pubkey_gindex(proposer).ok_or_else(|| rejected("a validator index past the registry"))?;
+    let g = pubkey_gindex_at(reference_fork, proposer)
+        .ok_or_else(|| rejected("a validator index past the registry"))?;
     let key_branch = branch(v, "branch", depth_for_gindex(g))?;
     if !verify_branch(&pubkey_root(&pubkey), &key_branch, g, &reference.state_root) {
         return Err(rejected(format!(
@@ -255,7 +285,10 @@ mod tests {
         let mut out = Vec::new();
         while layer.len() > 1 {
             out.push(layer[i ^ 1]);
-            layer = layer.chunks(2).map(|p| merkleize(&[p[0], p[1]], 1)).collect();
+            layer = layer
+                .chunks(2)
+                .map(|p| merkleize(&[p[0], p[1]], 1))
+                .collect();
             i /= 2;
         }
         out
@@ -270,9 +303,15 @@ mod tests {
     }
 
     fn sign(sk: &Scalar, h: &Header) -> String {
-        let domain = compute_domain(DOMAIN_BEACON_PROPOSER, [6, 0, 0, 0], &lc::GENESIS_VALIDATORS_ROOT);
+        let domain = compute_domain(
+            DOMAIN_BEACON_PROPOSER,
+            [6, 0, 0, 0],
+            &lc::GENESIS_VALIDATORS_ROOT,
+        );
         let root = compute_signing_root(&h.root(), &domain);
-        let m = <G2Projective as HashToCurve<ExpandMsgXmd<sha2::Sha256>>>::hash_to_curve(root, ETH2_DST);
+        let m = <G2Projective as HashToCurve<ExpandMsgXmd<sha2::Sha256>>>::hash_to_curve(
+            root, ETH2_DST,
+        );
         hx(&G2Affine::from(m * sk).to_compressed())
     }
 
@@ -280,7 +319,9 @@ mod tests {
         let sk = Scalar::from(0x1234_5678_9abc_u64);
         let pk = G1Affine::from(G1Projective::generator() * sk).to_compressed();
 
-        let la: Vec<u64> = (0..64u64).map(|i| if i == 1 || i == 2 { IDX } else { 1000 + i }).collect();
+        let la: Vec<u64> = (0..64u64)
+            .map(|i| if i == 1 || i == 2 { IDX } else { 1000 + i })
+            .collect();
         let chunks: Vec<Bytes32> = la
             .chunks(4)
             .map(|c| {
@@ -301,17 +342,39 @@ mod tests {
         let state_root = merkleize(&leaves, 6);
         let mut key_branch = sibs.clone();
         key_branch.extend(tree_branch(&leaves, 11));
-        let head = Header { slot: SLOT, proposer_index: 5, parent_root: node(7), state_root, body_root: node(8) };
+        let head = Header {
+            slot: SLOT,
+            proposer_index: 5,
+            parent_root: node(7),
+            state_root,
+            body_root: node(8),
+        };
         let ex = exec_json(24_000_001, 1_800_000_012);
         let (ex_root, _) = execution_root(ForkVersion::Fulu, &ex).unwrap();
         let ex_sibs: Vec<Bytes32> = (0..4).map(|i| node(300 + i)).collect();
         let body_root = branch_root(&ex_root, &ex_sibs, 25).unwrap();
-        let block = Header { slot: SLOT + 1, proposer_index: IDX, parent_root: head.root(), state_root: node(9), body_root };
-        let (_, head_exec) = execution_root(ForkVersion::Fulu, &exec_json(24_000_000, 1_800_000_000)).unwrap();
+        let block = Header {
+            slot: SLOT + 1,
+            proposer_index: IDX,
+            parent_root: head.root(),
+            state_root: node(9),
+            body_root,
+        };
+        let (_, head_exec) =
+            execution_root(ForkVersion::Fulu, &exec_json(24_000_000, 1_800_000_000)).unwrap();
         let exec: Execution = head_exec;
         let f = Finality {
-            attested: LcHeader { beacon: head, execution: exec },
-            finalized: LcHeader { beacon: Header { slot: SLOT - 64, ..head }, execution: exec },
+            attested: LcHeader {
+                beacon: head,
+                execution: exec,
+            },
+            finalized: LcHeader {
+                beacon: Header {
+                    slot: SLOT - 64,
+                    ..head
+                },
+                execution: exec,
+            },
             signers: 500,
             period: SLOT / 8192,
         };
@@ -326,11 +389,19 @@ mod tests {
             "validator": {"index": IDX.to_string(), "pubkey": hx(&pk),
                 "branch": key_branch.iter().map(|n| hx(n)).collect::<Vec<_>>()},
         });
-        Fixture { lc: LightClient::new([0; 32], 0), f, proof, block, sk }
+        Fixture {
+            lc: LightClient::new([0; 32], 0),
+            f,
+            proof,
+            block,
+            sk,
+        }
     }
 
     fn kind(f: &Fixture, proof: &Value) -> Option<Kind> {
-        confirm_proposed(&f.lc, &f.f, proof, 1_800_000_020).err().map(|e| e.kind)
+        confirm_proposed(&f.lc, &f.f, proof, 1_800_000_020)
+            .err()
+            .map(|e| e.kind)
     }
 
     #[test]
@@ -380,8 +451,10 @@ mod tests {
         p["validator"]["index"] = json!((IDX + 1).to_string());
         cases.push(("validator index", p));
         let mut p = fx.proof.clone();
-        p["validator"]["pubkey"] =
-            json!(hx(&G1Affine::from(G1Projective::generator() * Scalar::from(3u64)).to_compressed()));
+        p["validator"]["pubkey"] = json!(hx(&G1Affine::from(
+            G1Projective::generator() * Scalar::from(3u64)
+        )
+        .to_compressed()));
         cases.push(("another key", p));
         let mut p = fx.proof.clone();
         let c = p["validator"]["branch"][20].as_str().unwrap().to_string();
@@ -398,7 +471,10 @@ mod tests {
     #[test]
     fn a_block_not_after_the_signed_head_or_past_the_lookahead_is_refused() {
         let mut fx = fixture();
-        let block = Header { slot: SLOT + 64, ..fx.block };
+        let block = Header {
+            slot: SLOT + 64,
+            ..fx.block
+        };
         let mut p = fx.proof.clone();
         p["block"]["beacon"] = header_json(&block);
         p["signature"] = json!(sign(&fx.sk, &block));
@@ -410,8 +486,18 @@ mod tests {
     #[test]
     fn a_block_two_after_the_signed_head_needs_the_one_between() {
         let fx = fixture();
-        let mid = Header { slot: SLOT + 1, proposer_index: 9, parent_root: fx.f.attested.beacon.root(), state_root: node(50), body_root: node(51) };
-        let block = Header { slot: SLOT + 2, parent_root: mid.root(), ..fx.block };
+        let mid = Header {
+            slot: SLOT + 1,
+            proposer_index: 9,
+            parent_root: fx.f.attested.beacon.root(),
+            state_root: node(50),
+            body_root: node(51),
+        };
+        let block = Header {
+            slot: SLOT + 2,
+            parent_root: mid.root(),
+            ..fx.block
+        };
         let mut p = fx.proof.clone();
         p["block"]["beacon"] = header_json(&block);
         p["signature"] = json!(sign(&fx.sk, &block));
@@ -420,7 +506,10 @@ mod tests {
         assert_eq!(ok.header.beacon.slot, SLOT + 2);
         p["between"] = json!([]);
         assert_eq!(kind(&fx, &p), Some(Kind::Rejected));
-        let skipped = Header { slot: SLOT + 3, ..mid };
+        let skipped = Header {
+            slot: SLOT + 3,
+            ..mid
+        };
         p["between"] = json!([header_json(&skipped)]);
         assert_eq!(kind(&fx, &p), Some(Kind::Rejected));
     }
@@ -431,4 +520,48 @@ mod tests {
         fx.lc = LightClient::on(lc::Network::Sepolia, [0; 32], 0);
         assert_eq!(kind(&fx, &fx.proof.clone()), Some(Kind::Unreachable));
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 }

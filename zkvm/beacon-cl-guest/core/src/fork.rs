@@ -38,7 +38,10 @@ pub enum ForkVersion {
     Deneb,
     Electra,
     Fulu,
+
+    Gloas,
 }
+
 
 
 
@@ -63,6 +66,18 @@ pub const ELECTRA_STATE_FIELDS: usize = 37;
 
 
 pub const FULU_STATE_FIELDS: usize = 38;
+
+
+
+
+pub const MAINNET_GLOAS_EPOCH: u64 = u64::MAX;
+
+pub const MAINNET_GLOAS_SLOT: u64 = MAINNET_GLOAS_EPOCH.saturating_mul(32);
+
+
+
+
+pub const GLOAS_STATE_FIELDS: usize = 46;
 
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,11 +115,27 @@ pub const fn state_field_count(fork: ForkVersion) -> usize {
         ForkVersion::Deneb => DENEB_STATE_FIELDS,
         ForkVersion::Electra => ELECTRA_STATE_FIELDS,
         ForkVersion::Fulu => FULU_STATE_FIELDS,
+        ForkVersion::Gloas => GLOAS_STATE_FIELDS,
     }
 }
 
 
+pub const fn is_progressive(fork: ForkVersion) -> bool {
+    match fork {
+        ForkVersion::Capella | ForkVersion::Deneb | ForkVersion::Electra | ForkVersion::Fulu => {
+            false
+        }
+        ForkVersion::Gloas => true,
+    }
+}
+
+
+
 pub const fn state_leaf_slots(fork: ForkVersion) -> usize {
+    assert!(
+        !is_progressive(fork),
+        "a progressive BeaconState has no single depth: use state_position_gindex"
+    );
     state_field_count(fork).next_power_of_two()
 }
 
@@ -113,6 +144,22 @@ pub const fn state_leaf_slots(fork: ForkVersion) -> usize {
 pub const fn state_tree_depth(fork: ForkVersion) -> usize {
     state_leaf_slots(fork).trailing_zeros() as usize
 }
+
+
+
+
+pub const fn state_position_gindex(fork: ForkVersion, position: usize) -> u64 {
+    assert!(
+        position < state_field_count(fork),
+        "no such BeaconState field"
+    );
+    if is_progressive(fork) {
+        crate::ssz::progressive_field_gindex(position as u64)
+    } else {
+        (state_leaf_slots(fork) + position) as u64
+    }
+}
+
 
 
 
@@ -144,6 +191,8 @@ pub const fn depth_for_gindex(gindex: u64) -> usize {
 const ELECTRA_STATE_SRC: &str =
     include_str!("../../../../crates/network/src/beacon/electra_final.rs");
 const FULU_STATE_SRC: &str = include_str!("../../../../crates/network/src/beacon/fulu_final.rs");
+
+
 
 
 
@@ -320,6 +369,104 @@ const _: () = assert!(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 pub fn branch_root(leaf: &Bytes32, siblings: &[Bytes32], gindex: u64) -> Option<Bytes32> {
     if siblings.len() != depth_for_gindex(gindex) {
         return None;
@@ -340,6 +487,145 @@ pub fn branch_root(leaf: &Bytes32, siblings: &[Bytes32], gindex: u64) -> Option<
 pub fn verify_branch(leaf: &Bytes32, siblings: &[Bytes32], gindex: u64, root: &Bytes32) -> bool {
     branch_root(leaf, siblings, gindex).as_ref() == Some(root)
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+pub const MAINNET_GENESIS_TIME: u64 = 1_606_824_023;
+
+pub const SEPOLIA_GENESIS_TIME: u64 = 1_655_733_600;
+
+pub const SEPOLIA_GLOAS_SLOT: u64 = 353_024 * 32;
+
+
+pub const fn slot_start(genesis: u64, slot: u64) -> u64 {
+    match slot.checked_mul(12) {
+        Some(s) => match genesis.checked_add(s) {
+            Some(t) => t,
+            None => u64::MAX,
+        },
+        None => u64::MAX,
+    }
+}
+
+
+
+pub const MAINNET_GLOAS_TIME: u64 = slot_start(MAINNET_GENESIS_TIME, MAINNET_GLOAS_SLOT);
+
+pub const SEPOLIA_GLOAS_TIME: u64 = slot_start(SEPOLIA_GENESIS_TIME, SEPOLIA_GLOAS_SLOT);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

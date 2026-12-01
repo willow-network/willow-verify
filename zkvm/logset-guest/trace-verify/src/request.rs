@@ -6,12 +6,12 @@
 
 use crate::block::Block;
 use crate::{Failure, Kind, ETHEREUM, UNICHAIN};
-use alloy::rpc::types::trace::geth::{
-    GethDebugBuiltInTracerType, GethDebugTracerType, GethDebugTracingOptions,
-};
-use alloy::rpc::types::trace::parity::TraceType;
 use alloy_primitives::map::HashSet;
 use alloy_primitives::B256;
+use alloy_rpc_types_trace_2::geth::{
+    GethDebugBuiltInTracerType, GethDebugTracerType, GethDebugTracingOptions,
+};
+use alloy_rpc_types_trace_2::parity::TraceType;
 use serde_json::{json, Value};
 
 

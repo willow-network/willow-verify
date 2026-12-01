@@ -4,7 +4,7 @@
 use crate::block::Block;
 use crate::Traces;
 
-use alloy::rpc::types::trace::geth::{GethTrace, TraceResult};
+use alloy_rpc_types_trace_2::geth::{GethTrace, TraceResult};
 
 use serde_json::Value;
 

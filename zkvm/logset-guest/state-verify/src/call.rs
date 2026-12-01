@@ -34,29 +34,87 @@ pub const GAS_CAP: u64 = 50_000_000;
 
 
 
-const BLOCK_FORKS: [(u64, SpecId); 15] = [
+
+pub const MAINNET_AMSTERDAM_TIME: u64 = beacon_cl_core::fork::MAINNET_GLOAS_TIME;
+
+pub use beacon_cl_core::fork::MAINNET_GENESIS_TIME;
+
+
+
+
+
+const BLOCK_FORKS: [(u64, SpecId); 10] = [
     (0, SpecId::FRONTIER),
-    (200_000, SpecId::FRONTIER_THAWING),
     (1_150_000, SpecId::HOMESTEAD),
-    (1_920_000, SpecId::DAO_FORK),
     (2_463_000, SpecId::TANGERINE),
     (2_675_000, SpecId::SPURIOUS_DRAGON),
     (4_370_000, SpecId::BYZANTIUM),
     (7_280_000, SpecId::PETERSBURG),
     (9_069_000, SpecId::ISTANBUL),
-    (9_200_000, SpecId::MUIR_GLACIER),
     (12_244_000, SpecId::BERLIN),
     (12_965_000, SpecId::LONDON),
-    (13_773_000, SpecId::ARROW_GLACIER),
-    (15_050_000, SpecId::GRAY_GLACIER),
     (15_537_394, SpecId::MERGE),
 ];
-const TIME_FORKS: [(u64, SpecId); 4] = [
+const TIME_FORKS: [(u64, SpecId); 5] = [
     (1_681_338_455, SpecId::SHANGHAI),
     (1_710_338_135, SpecId::CANCUN),
     (1_746_612_311, SpecId::PRAGUE),
     (1_764_798_551, SpecId::OSAKA),
+    (MAINNET_AMSTERDAM_TIME, SpecId::AMSTERDAM),
 ];
+
+
+const SEPOLIA_TIME_FORKS: [(u64, SpecId); 5] = [
+    (1_677_557_088, SpecId::SHANGHAI),
+    (1_706_655_072, SpecId::CANCUN),
+    (1_741_159_776, SpecId::PRAGUE),
+    (1_760_427_360, SpecId::OSAKA),
+    (beacon_cl_core::fork::SEPOLIA_GLOAS_TIME, SpecId::AMSTERDAM),
+];
+
+
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Schedule {
+    #[default]
+    Mainnet,
+    Sepolia,
+}
+
+impl Schedule {
+    pub fn chain_id(self) -> u64 {
+        match self {
+            Schedule::Mainnet => 1,
+            Schedule::Sepolia => 11_155_111,
+        }
+    }
+
+
+    pub fn spec(self, number: u64, timestamp: u64) -> SpecId {
+        match self {
+            Schedule::Mainnet => spec(number, timestamp),
+            Schedule::Sepolia => SEPOLIA_TIME_FORKS
+                .iter()
+                .rev()
+                .find(|(at, _)| timestamp >= *at)
+                .map_or(SpecId::MERGE, |f| f.1),
+        }
+    }
+
+
+    pub fn slot(self, timestamp: u64) -> u64 {
+        let genesis = match self {
+            Schedule::Mainnet => MAINNET_GENESIS_TIME,
+            Schedule::Sepolia => beacon_cl_core::fork::SEPOLIA_GENESIS_TIME,
+        };
+        timestamp.saturating_sub(genesis) / 12
+    }
+}
+
+
+pub fn mainnet_slot(timestamp: u64) -> u64 {
+    Schedule::Mainnet.slot(timestamp)
+}
 
 
 pub fn spec(number: u64, timestamp: u64) -> SpecId {
@@ -121,6 +179,8 @@ pub struct Block {
     pub beneficiary: Address,
 
     pub blob: Option<(u64, u128)>,
+
+    pub schedule: Schedule,
 }
 
 impl Block {
@@ -142,6 +202,7 @@ impl Block {
             mix_hash: h.mix_hash,
             beneficiary: h.beneficiary,
             blob,
+            schedule: Schedule::Mainnet,
         }
     }
 }
@@ -385,6 +446,7 @@ impl DatabaseRef for WitnessDb<'_> {
             nonce: account.nonce,
             code_hash: account.code_hash,
             code,
+            ..Default::default()
         }))
     }
 
@@ -562,9 +624,9 @@ fn nitro_unreadable(e: Unreadable) -> Ran {
 
 
 fn chain_env(block: &Block) -> (CfgEnv, BlockEnv) {
-    let spec = spec(block.number, block.timestamp);
+    let spec = block.schedule.spec(block.number, block.timestamp);
     let mut cfg = CfgEnv::new_with_spec(spec);
-    cfg.chain_id = 1;
+    cfg.chain_id = block.schedule.chain_id();
     let merged = spec.is_enabled_in(SpecId::MERGE);
     let block_env = BlockEnv {
         number: U256::from(block.number),
@@ -581,6 +643,7 @@ fn chain_env(block: &Block) -> (CfgEnv, BlockEnv) {
                 excess_blob_gas,
                 blob_gasprice,
             }),
+        slot_num: block.schedule.slot(block.timestamp),
     };
     (cfg, block_env)
 }
@@ -649,7 +712,7 @@ fn tx_shape(spec: SpecId, call: &Call) -> (bool, AccessList, u8) {
 
 
 pub fn call_env(block: &Block, call: &Call, overrides: &Overrides) -> (CfgEnv, BlockEnv, TxEnv) {
-    let spec = spec(block.number, block.timestamp);
+    let spec = block.schedule.spec(block.number, block.timestamp);
     let (mut cfg, mut block_env) = chain_env(block);
     cfg.disable_nonce_check = true;
     cfg.disable_eip3607 = true;
@@ -682,7 +745,7 @@ pub fn call_env(block: &Block, call: &Call, overrides: &Overrides) -> (CfgEnv, B
         kind: call.to.map_or(TxKind::Create, TxKind::Call),
         value: call.value,
         data: call.data.clone(),
-        chain_id: Some(1),
+        chain_id: Some(block.schedule.chain_id()),
         access_list,
         ..Default::default()
     };
@@ -698,7 +761,7 @@ fn estimate_env(
     gas: u64,
     overrides: &Overrides,
 ) -> (CfgEnv, BlockEnv, TxEnv) {
-    let spec = spec(block.number, block.timestamp);
+    let spec = block.schedule.spec(block.number, block.timestamp);
     let fees = call.fees_given();
     let (mut cfg, mut block_env) = chain_env(block);
     cfg.disable_nonce_check = true;
@@ -725,7 +788,7 @@ fn estimate_env(
         kind: call.to.map_or(TxKind::Create, TxKind::Call),
         value: call.value,
         data: call.data.clone(),
-        chain_id: Some(1),
+        chain_id: Some(block.schedule.chain_id()),
         access_list,
         ..Default::default()
     };
@@ -786,17 +849,18 @@ where
     fn validate_against_state_and_deduct_caller(
         &self,
         evm: &mut Self::Evm,
+        _: &mut revm::interpreter::InitialAndFloorGas,
     ) -> Result<(), Self::Error> {
+        use revm::context_interface::journaled_state::account::JournaledAccountTr;
         use revm::context_interface::{ContextTr, JournalTr, Transaction};
         let (tx, journal) = evm.ctx().tx_journal_mut();
         let (caller, is_call) = (tx.caller(), tx.kind().is_call());
-        let account = journal.load_account_code(caller)?.data;
-        let balance = account.info.balance;
-        account.mark_touch();
+
+        let mut account = journal.load_account_with_code_mut(caller)?.data;
+        account.touch();
         if is_call {
-            account.info.nonce = account.info.nonce.saturating_add(1);
+            account.bump_nonce();
         }
-        journal.caller_accounting_journal_entry(caller, balance, is_call);
         Ok(())
     }
 
@@ -877,6 +941,16 @@ pub fn call_gas<DB: revm::Database<Error = Unreadable>>(
     let allowance: u64 = (left / U256::from(price)).saturating_to();
     tx.gas_limit = tx.gas_limit.min(allowance).min(block_env.gas_limit);
     Ok(())
+}
+
+
+
+pub fn creation_nonce<DB: revm::Database>(db: &mut DB, tx: &mut TxEnv, spec: SpecId) {
+    if spec.is_enabled_in(SpecId::AMSTERDAM) && tx.kind.is_create() {
+        if let Ok(Some(a)) = db.basic(tx.caller) {
+            tx.nonce = a.nonce;
+        }
+    }
 }
 
 
@@ -1017,8 +1091,11 @@ impl<'a> Run<'a> {
                 db.cache.block_hashes.insert(U256::from(*n), *h);
             }
         }
-        alloy_evm::overrides::apply_state_overrides(self.overrides.state.clone(), &mut db)
-            .map_err(|e| e.to_string())?;
+        alloy_evm::overrides::apply_state_overrides(
+            state_override_2(&self.overrides.state)?,
+            &mut db,
+        )
+        .map_err(|e| e.to_string())?;
         Ok(db)
     }
 
@@ -1069,6 +1146,7 @@ impl<'a> Run<'a> {
             .overridden(missing, read, true)
             .map_err(Ran::Internal)?;
         call_gas(&mut db, self.call, &block_env, &mut tx)?;
+        creation_nonce(&mut db, &mut tx, cfg.spec);
         Ok((cfg, block_env, tx, db))
     }
 
@@ -1108,7 +1186,7 @@ impl<'a> Run<'a> {
         };
         let (used, out_of_gas) = match &out {
             Ok(r) => (
-                r.gas_used(),
+                r.tx_gas_used(),
                 matches!(r, ExecutionResult::Halt { reason: HaltReason::OutOfGas(e), .. }
                     if *e != OutOfGasError::InvalidOperand),
             ),
@@ -1148,8 +1226,9 @@ impl<'a> Run<'a> {
         ),
         String,
     > {
-        let (cfg, block_env, tx) = estimate_env(self.block, self.call, gas, self.overrides);
-        let db = self.overridden(missing, read, true)?;
+        let (cfg, block_env, mut tx) = estimate_env(self.block, self.call, gas, self.overrides);
+        let mut db = self.overridden(missing, read, true)?;
+        creation_nonce(&mut db, &mut tx, cfg.spec);
         let context = Context::mainnet()
             .with_db(db)
             .with_block(block_env)
@@ -1587,4 +1666,13 @@ pub fn parse_on(o: &Value, chain_id: u64) -> Result<Call, Unrunnable> {
         nonce,
         skip_l1_charging,
     })
+}
+
+
+pub fn state_override_2(
+    state: &alloy_rpc_types_eth::state::StateOverride,
+) -> Result<alloy_rpc_types_eth_2::state::StateOverride, String> {
+    serde_json::to_value(state)
+        .and_then(serde_json::from_value)
+        .map_err(|e| format!("the state overrides: {e}"))
 }

@@ -1,7 +1,19 @@
 {
   "name": "@willow-network/rpc",
-  "version": "0.4.1",
-  "description": "A drop-in verifying JSON-RPC client for Willow: a viem transport and an ethers v6 provider that verify every response",
+  "version": "0.4.2",
+  "description": "A drop-in verifying JSON-RPC client for Willow's verifiable RPC: a viem transport and an ethers v6 provider that verify every response",
+  "keywords": [
+    "verifiable-rpc",
+    "verifiable",
+    "rpc",
+    "json-rpc",
+    "ethereum",
+    "ethereum-rpc",
+    "viem",
+    "ethers",
+    "light-client",
+    "proofs"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

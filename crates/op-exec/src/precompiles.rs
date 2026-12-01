@@ -2,7 +2,8 @@
 
 
 
-use op_revm::precompiles::{karst, OpPrecompiles};
+
+use op_revm::precompiles::{bls12_381, karst, OpPrecompiles};
 use op_revm::OpSpecId;
 use revm::context::Cfg;
 use revm::context_interface::ContextTr;
@@ -50,15 +51,84 @@ fn karst_set() -> &'static Precompiles {
 }
 
 
+pub const LAGOON_G1_MSM_MAX_INPUT_SIZE: usize = 130_720;
+pub const LAGOON_G2_MSM_MAX_INPUT_SIZE: usize = 130_752;
+pub const LAGOON_PAIRING_MAX_INPUT_SIZE: usize = 130_560;
+
+fn too_long(what: &str) -> PrecompileHalt {
+    PrecompileHalt::Other(
+        format!(
+            "{what} input length too long for OP Stack input size limitation after the Lagoon Hardfork"
+        )
+        .into(),
+    )
+}
+
+fn run_g1_msm_lagoon(input: &[u8], gas_limit: u64) -> EthPrecompileResult {
+    if input.len() > LAGOON_G1_MSM_MAX_INPUT_SIZE {
+        return Err(too_long("G1MSM"));
+    }
+    bls12_381::run_g1_msm_jovian(input, gas_limit)
+}
+
+fn run_g2_msm_lagoon(input: &[u8], gas_limit: u64) -> EthPrecompileResult {
+    if input.len() > LAGOON_G2_MSM_MAX_INPUT_SIZE {
+        return Err(too_long("G2MSM"));
+    }
+    bls12_381::run_g2_msm_jovian(input, gas_limit)
+}
+
+fn run_pair_lagoon(input: &[u8], gas_limit: u64) -> EthPrecompileResult {
+    if input.len() > LAGOON_PAIRING_MAX_INPUT_SIZE {
+        return Err(too_long("Pairing"));
+    }
+    bls12_381::run_pair_jovian(input, gas_limit)
+}
+
+eth_precompile_fn!(lagoon_g1_msm, run_g1_msm_lagoon);
+eth_precompile_fn!(lagoon_g2_msm, run_g2_msm_lagoon);
+eth_precompile_fn!(lagoon_pair, run_pair_lagoon);
+
+
+fn lagoon_set() -> &'static Precompiles {
+    use revm::precompile::bls12_381_const::{G1_MSM_ADDRESS, G2_MSM_ADDRESS, PAIRING_ADDRESS};
+    static SET: OnceLock<Precompiles> = OnceLock::new();
+    SET.get_or_init(|| {
+        let mut set = karst_set().clone();
+        let mut bls = Precompiles::default();
+        bls.extend([
+            bls12_381::JOVIAN_G1_MSM,
+            bls12_381::JOVIAN_G2_MSM,
+            bls12_381::JOVIAN_PAIRING,
+        ]);
+        set.difference(&bls);
+        set.extend([
+            Precompile::new(PrecompileId::Bls12G1Msm, G1_MSM_ADDRESS, lagoon_g1_msm),
+            Precompile::new(PrecompileId::Bls12G2Msm, G2_MSM_ADDRESS, lagoon_g2_msm),
+            Precompile::new(PrecompileId::Bls12Pairing, PAIRING_ADDRESS, lagoon_pair),
+        ]);
+        set
+    })
+}
+
+
+
 #[derive(Clone, Debug)]
 pub struct OpPrecompileSet {
     inner: EthPrecompiles,
     spec: OpSpecId,
+    lagoon: bool,
 }
 
 impl OpPrecompileSet {
     pub fn new(spec: OpSpecId) -> Self {
+        Self::with_lagoon(spec, false)
+    }
+
+
+    pub fn with_lagoon(spec: OpSpecId, lagoon: bool) -> Self {
         let precompiles = match spec {
+            OpSpecId::KARST if lagoon => lagoon_set(),
             OpSpecId::KARST | OpSpecId::INTEROP => karst_set(),
             s => OpPrecompiles::new_with_spec(s).precompiles(),
         };
@@ -68,7 +138,17 @@ impl OpPrecompileSet {
                 spec: SpecId::default(),
             },
             spec,
+            lagoon,
         }
+    }
+
+
+    fn respec(&mut self, spec: OpSpecId) -> bool {
+        if spec == self.spec {
+            return false;
+        }
+        *self = Self::with_lagoon(spec, self.lagoon);
+        true
     }
 
 
@@ -84,11 +164,7 @@ where
     type Output = InterpreterResult;
 
     fn set_spec(&mut self, spec: OpSpecId) -> bool {
-        if spec == self.spec {
-            return false;
-        }
-        *self = Self::new(spec);
-        true
+        self.respec(spec)
     }
 
     fn run(
@@ -131,5 +207,54 @@ mod tests {
         for a in karst().addresses() {
             assert!(capped.holds(a), "{a}");
         }
+    }
+
+
+
+    #[test]
+    fn lagoon_caps_the_bls12_381_msms_and_pairing() {
+        use revm::precompile::bls12_381_const::{G1_MSM_ADDRESS, G2_MSM_ADDRESS, PAIRING_ADDRESS};
+        let lagoon = OpPrecompileSet::with_lagoon(OpSpecId::KARST, true);
+        let karst_ = OpPrecompileSet::new(OpSpecId::KARST);
+        let too_long = |s: &OpPrecompileSet, a: &Address, n: usize| {
+            let p = s.inner.precompiles.get(a).unwrap();
+            let r = p.execute(&vec![0u8; n], u64::MAX, 0);
+            format!("{r:?}").contains("Lagoon")
+        };
+        for (a, cap, pair) in [
+            (G1_MSM_ADDRESS, LAGOON_G1_MSM_MAX_INPUT_SIZE, 160),
+            (G2_MSM_ADDRESS, LAGOON_G2_MSM_MAX_INPUT_SIZE, 288),
+            (PAIRING_ADDRESS, LAGOON_PAIRING_MAX_INPUT_SIZE, 384),
+        ] {
+            assert_eq!(cap % pair, 0, "{a}");
+            assert!(
+                too_long(&lagoon, &a, cap + pair),
+                "{a}: one pair over Lagoon's cap"
+            );
+            assert!(!too_long(&lagoon, &a, cap), "{a}: at Lagoon's cap");
+            assert!(
+                !too_long(&karst_, &a, cap + pair),
+                "{a}: Karst's cap is higher"
+            );
+        }
+
+        assert_eq!(
+            lagoon.inner.precompiles.addresses().count(),
+            karst_.inner.precompiles.addresses().count()
+        );
+        let p = lagoon.inner.precompiles.get(&bn254::pair::ADDRESS).unwrap();
+        assert!(p
+            .execute(&vec![0u8; 57_792], u64::MAX, 0)
+            .unwrap()
+            .halt_reason()
+            .is_some());
+
+        let mut s = OpPrecompileSet::with_lagoon(OpSpecId::JOVIAN, true);
+        assert!(s.respec(OpSpecId::KARST));
+        assert!(too_long(
+            &s,
+            &G1_MSM_ADDRESS,
+            LAGOON_G1_MSM_MAX_INPUT_SIZE + 160
+        ));
     }
 }

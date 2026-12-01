@@ -216,6 +216,7 @@ impl DatabaseRef for Pre<'_> {
             nonce: a.nonce,
             code_hash: a.code_hash,
             code: None,
+            ..Default::default()
         }))
     }
 

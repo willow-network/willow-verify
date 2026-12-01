@@ -22,6 +22,9 @@ license = "MIT"
 [dependencies]
 beacon-cl-core = { path = "../../beacon-cl-guest/core" }
 
+
+tiny-keccak = { version = "2.0.2", features = ["keccak"] }
+
 [features]
 
 

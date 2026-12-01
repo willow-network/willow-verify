@@ -15,13 +15,14 @@ use crate::{
 use alloy_primitives::{Address, Bytes, B256, U256};
 use revm::context::result::HaltReason;
 use revm::context::{BlockEnv, CfgEnv, ContextError, Evm, LocalContext, LocalContextTr, TxEnv};
+use revm::context_interface::journaled_state::account::JournaledAccountTr;
 use revm::context_interface::transaction::{AccessList, AccessListItem};
 use revm::context_interface::JournalTr;
 use revm::handler::instructions::EthInstructions;
 use revm::handler::{execution, pre_execution, EthFrame, EvmTr, FrameResult, ItemOrResult};
 use revm::interpreter::interpreter::EthInterpreter;
 use revm::interpreter::interpreter_action::FrameInit;
-use revm::interpreter::{InstructionResult, SharedMemory, SuccessOrHalt};
+use revm::interpreter::{GasTracker, InstructionResult, SharedMemory, SuccessOrHalt};
 use revm::primitives::hardfork::SpecId;
 use revm::primitives::TxKind;
 use revm::{Context, Database, Journal};
@@ -418,6 +419,8 @@ pub(crate) fn execute<DB: Database>(
         difficulty,
         prevrandao: Some(B256::from(difficulty)),
         blob_excess_gas_and_price: None,
+
+        slot_num: 0,
     };
     let tx = TxEnv {
         tx_type: 2,
@@ -467,32 +470,45 @@ pub(crate) fn execute<DB: Database>(
         local: LocalContext::default(),
         error: Ok(()),
     };
-    let mut instructions = EthInstructions::new_mainnet();
+    let mut instructions = EthInstructions::new_mainnet_with_spec(SpecId::OSAKA);
     crate::ops::install(&mut instructions);
-    let mut evm: NitroEvm<DB> =
-        Evm::new(ctx, instructions, ArbPrecompiles::new(overridden.clone()));
+    let mut evm: NitroEvm<DB> = Evm::new(
+        ctx,
+        instructions,
+        ArbPrecompiles::new(overridden.clone(), version),
+    );
 
 
     {
         let journal = &mut evm.ctx.journaled_state;
         let is_call = call.to.is_some();
-        let account = journal.load_account_code(call.from)?.data;
-        let before = account.info.balance;
-        account.info.balance = before.saturating_sub(cost);
+
+        let mut account = journal.load_account_with_code_mut(call.from)?.data;
+        let before = *account.balance();
+        account.set_balance(before.saturating_sub(cost));
         if is_call {
-            account.info.nonce = account.info.nonce.saturating_add(1);
+            account.bump_nonce();
         }
-        account.mark_touch();
-        journal.caller_accounting_journal_entry(call.from, before, is_call);
+        account.touch();
     }
 
     pre_execution::load_accounts::<_, DB::Error>(&mut evm)?;
 
     let frame_gas = gas - intrinsic - poster_gas - held;
+    let memory = SharedMemory::new_with_buffer(evm.ctx.local.shared_memory_buffer().clone());
+
+
+    let mut frame_gas_left = GasTracker::new(frame_gas, frame_gas, 0);
+    let Some(frame_input) = execution::create_init_frame(&mut evm.ctx, &mut frame_gas_left)? else {
+        return Ok(not_run(
+            Outcome::Internal("the first frame ran out of gas before it began".into()),
+            false,
+        ));
+    };
     let first = FrameInit {
         depth: 0,
-        memory: SharedMemory::new_with_buffer(evm.ctx.local.shared_memory_buffer().clone()),
-        frame_input: execution::create_init_frame(&evm.ctx.tx, frame_gas),
+        memory,
+        frame_input,
     };
     let result = match drive(&mut evm, first) {
         Ok(result) => result,

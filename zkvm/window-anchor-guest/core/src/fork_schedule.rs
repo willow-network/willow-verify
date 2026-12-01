@@ -32,6 +32,62 @@ pub const FULU_SLOT: u64 = 13_164_544;
 
 
 
+pub const GLOAS_SLOT: u64 = beacon_cl_core::fork::MAINNET_GLOAS_SLOT;
+
+
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Schedule {
+    pub capella: u64,
+    pub deneb: u64,
+    pub electra: u64,
+    pub fulu: u64,
+    pub gloas: u64,
+}
+
+pub const MAINNET: Schedule = Schedule {
+    capella: CAPELLA_SLOT,
+    deneb: DENEB_SLOT,
+    electra: ELECTRA_SLOT,
+    fulu: FULU_SLOT,
+    gloas: GLOAS_SLOT,
+};
+
+
+pub const SEPOLIA: Schedule = Schedule {
+    capella: 1_818_624,
+    deneb: 4_243_456,
+    electra: 7_118_848,
+    fulu: 8_724_480,
+    gloas: 11_296_768,
+};
+
+impl Schedule {
+
+    pub fn fork_at(&self, slot: u64) -> Result<ForkVersion, Error> {
+        if slot >= self.gloas {
+            Ok(ForkVersion::Gloas)
+        } else if slot >= self.fulu {
+            Ok(ForkVersion::Fulu)
+        } else if slot >= self.electra {
+            Ok(ForkVersion::Electra)
+        } else if slot >= self.deneb {
+            Ok(ForkVersion::Deneb)
+        } else if slot >= self.capella {
+            Ok(ForkVersion::Capella)
+        } else {
+            Err(Error::PreCapellaSlot { slot })
+        }
+    }
+}
+
+const _: () = assert!(
+    SEPOLIA.capella.is_multiple_of(SLOTS_PER_HISTORICAL_ROOT),
+    "Sepolia's Capella slot is not a period boundary; the historical chunk arithmetic breaks"
+);
+
+
+
 pub const SLOTS_PER_HISTORICAL_ROOT: u64 = 8192;
 
 
@@ -54,7 +110,10 @@ const _: () = assert!(
      describe the same period. Rework state_to_block_root_gindex."
 );
 const _: () = assert!(
-    CAPELLA_SLOT < DENEB_SLOT && DENEB_SLOT < ELECTRA_SLOT && ELECTRA_SLOT < FULU_SLOT,
+    CAPELLA_SLOT < DENEB_SLOT
+        && DENEB_SLOT < ELECTRA_SLOT
+        && ELECTRA_SLOT < FULU_SLOT
+        && FULU_SLOT < GLOAS_SLOT,
     "the fork schedule is not monotonic; `fork_at`'s descending ladder is wrong"
 );
 
@@ -88,18 +147,9 @@ const _: () = assert!(
 
 
 pub fn fork_at(slot: u64) -> Result<ForkVersion, Error> {
-    if slot >= FULU_SLOT {
-        Ok(ForkVersion::Fulu)
-    } else if slot >= ELECTRA_SLOT {
-        Ok(ForkVersion::Electra)
-    } else if slot >= DENEB_SLOT {
-        Ok(ForkVersion::Deneb)
-    } else if slot >= CAPELLA_SLOT {
-        Ok(ForkVersion::Capella)
-    } else {
-        Err(Error::PreCapellaSlot { slot })
-    }
+    MAINNET.fork_at(slot)
 }
+
 
 
 
@@ -110,6 +160,7 @@ pub const fn payload_field_count(fork: ForkVersion) -> usize {
         ForkVersion::Deneb => DENEB_PAYLOAD_FIELDS,
         ForkVersion::Electra => DENEB_PAYLOAD_FIELDS,
         ForkVersion::Fulu => DENEB_PAYLOAD_FIELDS,
+        ForkVersion::Gloas => 0,
     }
 }
 
@@ -122,6 +173,7 @@ pub const fn payload_tree_depth(fork: ForkVersion) -> usize {
         .next_power_of_two()
         .trailing_zeros() as usize
 }
+
 
 
 

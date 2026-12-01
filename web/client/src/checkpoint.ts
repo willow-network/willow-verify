@@ -11,7 +11,7 @@ export interface Checkpoint {
  * The package's starting point on Ethereum, set at each release by web/verify/checkpoint.py (checkpoint.json's rule).
  * Nothing rewrites this line; web/verify/build.sh and Willow's daily refresh move checkpoint.json.
  */
-export const SHIPPED_CHECKPOINT: Checkpoint = { root: '0x8ce91adf926506f33b740771dcff3e0064015ab71dfddb19e1681477663978f0', slot: 15728640 };
+export const SHIPPED_CHECKPOINT: Checkpoint = { root: '0x2ed760a0da0e96bd609ddc64e5329136cc63c9279ab65d1015ce41fc1336ebf8', slot: 15753216 };
 
 /** The verifier refuses a starting point older than this (anchor-verify lc.rs `MAX_START_AGE_SECS`). */
 export const MAX_START_AGE_SECS = 30 * 24 * 3600;

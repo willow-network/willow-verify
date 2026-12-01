@@ -7,8 +7,8 @@
 
 use alloy::primitives::map::{HashMap, HashSet};
 use alloy::primitives::{Address, B256, U256, U64};
-use alloy::rpc::types::trace::parity::{ChangedType, Delta, StateDiff};
 use alloy::trie::KECCAK_EMPTY;
+use alloy_rpc_types_trace_2::parity::{ChangedType, Delta, StateDiff};
 use revm::bytecode::opcode;
 use revm::context::TxEnv;
 use revm::context_interface::{ContextTr, JournalTr};
@@ -131,7 +131,7 @@ impl<CTX: ContextTr> Inspector<CTX> for Lookups {
             .action()
             .as_ref()
             .and_then(|x| x.instruction_result())
-            .is_some_and(|r| r.is_error());
+            .is_some_and(|r| r.is_halt());
         if failed {
             return;
         }
@@ -168,7 +168,7 @@ pub fn geth_prestate<DB: DatabaseRef>(
     db: &DB,
     state: &EvmState,
     lookups: &Lookups,
-    config: &alloy::rpc::types::trace::geth::PreStateConfig,
+    config: &alloy_rpc_types_trace_2::geth::PreStateConfig,
     include_empty: bool,
     budget: &Budget,
 ) -> Result<Value, DB::Error> {
@@ -347,7 +347,7 @@ fn post_account(
 
 
 
-pub fn include_empty(config: &alloy::rpc::types::trace::geth::GethDebugTracerConfig) -> bool {
+pub fn include_empty(config: &alloy_rpc_types_trace_2::geth::GethDebugTracerConfig) -> bool {
     config.0.get("includeEmpty").and_then(Value::as_bool) == Some(true)
 }
 
@@ -611,7 +611,7 @@ impl<CTX> Inspector<CTX> for Guard<'_> {
         }
     }
 
-    fn log(&mut self, _: &mut Interpreter, _: &mut CTX, log: alloy::primitives::Log) {
+    fn log(&mut self, _: &mut CTX, log: alloy::primitives::Log) {
         self.budget
             .add(64 + log.data.data.len() + 32 * log.data.topics().len());
     }
@@ -635,13 +635,13 @@ impl<CTX> Inspector<CTX> for Guard<'_> {
     }
 
     fn create(&mut self, _: &mut CTX, inputs: &mut CreateInputs) -> Option<CreateOutcome> {
-        self.budget.add(256 + inputs.init_code.len());
+        self.budget.add(256 + inputs.init_code().len());
         self.budget.over().then(|| {
             CreateOutcome::new(
                 revm::interpreter::InterpreterResult::new(
                     revm::interpreter::InstructionResult::Revert,
                     Default::default(),
-                    revm::interpreter::Gas::new(inputs.gas_limit),
+                    revm::interpreter::Gas::new(inputs.gas_limit()),
                 ),
                 None,
             )
@@ -687,4 +687,28 @@ pub fn revert_reason(data: &[u8]) -> Option<String> {
         _ => None,
     };
     reason
+}
+
+
+
+pub fn geth_refunds(logs: &mut [alloy_rpc_types_trace_2::geth::StructLog]) {
+    for log in logs {
+        if log.refund_counter == Some(0) {
+            log.refund_counter = None;
+        }
+    }
+}
+
+
+
+pub fn omit_unknown_transaction(traces: &mut serde_json::Value) {
+    for t in traces.as_array_mut().into_iter().flatten() {
+        if let Some(o) = t.as_object_mut() {
+            for k in ["transactionHash", "transactionPosition"] {
+                if o.get(k).is_some_and(serde_json::Value::is_null) {
+                    o.remove(k);
+                }
+            }
+        }
+    }
 }

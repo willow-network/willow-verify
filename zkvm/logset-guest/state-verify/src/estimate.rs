@@ -248,7 +248,10 @@ fn upper_bound(run: &Run, reads: &mut Reads) -> Result<u64, Stop> {
     if named >= TX_GAS {
         hi = named;
     }
-    let osaka = call::spec(block.number, block.timestamp).is_enabled_in(SpecId::OSAKA);
+    let osaka = block
+        .schedule
+        .spec(block.number, block.timestamp)
+        .is_enabled_in(SpecId::OSAKA);
     if run.engine == Engine::Ethereum && hi > MAX_TX_GAS && osaka {
         hi = MAX_TX_GAS;
     }

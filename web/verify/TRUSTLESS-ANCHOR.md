@@ -243,8 +243,9 @@ hash. JSON from servers goes to the wasm as sent; no verdict reads message text.
    of its permissioned game type (`gameArgs(5)`), and on Base the creator of its type-621 games. The
    browser declines a game by anyone else (not a verdict on the block: the public-node fallback, in
    gold). Proposers do change: Unichain's factory named `0x86b3…75b7` in place of `0xD5F0…FA9A` on
-   2026-10-29 (Ethereum block 26,299,517). When one changes, recent blocks stop reading as posted
-   until the page pins the new one. A game being challenged still reads as
+   2026-10-29 (Ethereum block 26,299,517), and Soneium's `0x49Cc…9B37` in place of `0x400c…E1b8` on
+   2026-11-19 (block 26,449,061, superchain-ops `eth/085`). When one changes, recent blocks stop
+   reading as posted until the page pins the new one. A game being challenged still reads as
    posted: the claim is the proposer's until it is lost.
 
 

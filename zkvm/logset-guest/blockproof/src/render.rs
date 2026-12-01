@@ -14,7 +14,8 @@ use alloy::primitives::{Signature, U256};
 use anyhow::{bail, ensure, Context as _, Result};
 use logset_blockcheck::receipts::{
     deposits_allowed, fee_currency_allowed, logs_from_value, nitro_allowed, rlp_item,
-    rlp_list_items, Log, DEPOSIT_TX_TYPE, FEE_CURRENCY_TX_TYPE, STATE_SYNC_TX_TYPE,
+    rlp_list_items, Log, DEPOSIT_TX_TYPE, FEE_CURRENCY_TX_TYPE, POST_EXEC_TX_TYPE,
+    STATE_SYNC_TX_TYPE,
 };
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -272,6 +273,9 @@ pub struct View<'a> {
     first_log: Vec<Option<u64>>,
     l1: L1,
     millis: Millis,
+
+
+    refunds: BTreeMap<usize, u64>,
 }
 
 impl<'a> View<'a> {
@@ -371,6 +375,13 @@ impl<'a> View<'a> {
             _ if denim_at(ctx.chain_id).is_some_and(|t| ctx.timestamp >= t) => Millis::Unknown,
             _ => Millis::None,
         };
+        let refunds = txs
+            .iter()
+            .flatten()
+            .find(|s| s.tx.is_post_exec())
+            .and_then(|s| logset_blockcheck::transactions::post_exec_payload(s.value).ok())
+            .map(|(_, entries)| entries.into_iter().map(|(i, r)| (i as usize, r)).collect())
+            .unwrap_or_default();
         Self {
             ctx,
             txs,
@@ -379,6 +390,7 @@ impl<'a> View<'a> {
             first_log,
             l1,
             millis,
+            refunds,
         }
     }
 
@@ -440,7 +452,10 @@ impl<'a> View<'a> {
         put(&mut o, "hash", hx(hash));
         put(&mut o, "from", hx(sender));
         put(&mut o, "type", q(u64::from(tx.ty())));
+
+        let post_exec = tx.is_post_exec();
         match self.nonce(i) {
+            _ if post_exec => {}
             Some(n) => put(&mut o, "nonce", q(n)),
             None => unproven.push("nonce".to_string()),
         }
@@ -455,12 +470,13 @@ impl<'a> View<'a> {
             _ => Some(tx_gas_price(tx, ctx.base_fee)),
         };
         match price {
+            _ if post_exec => {}
             Some(p) => put(&mut o, "gasPrice", qu(p)),
             None => unproven.push("gasPrice".to_string()),
         }
 
 
-        if tx.to().is_some() || tx.ty() != DEPOSIT_TX_TYPE {
+        if !post_exec && (tx.to().is_some() || tx.ty() != DEPOSIT_TX_TYPE) {
             o.insert("to".into(), opt_addr(tx.to()));
         }
         put(&mut o, "value", qu(tx.value()));
@@ -531,6 +547,7 @@ impl<'a> View<'a> {
                     put(&mut o, k, "0x0".into());
                 }
             }
+            Decoded::Table { ty, .. } if *ty == POST_EXEC_TX_TYPE => {}
             Decoded::Table { .. } => crate::nitro::tx_fields(tx, &mut o),
         }
         Some(Rendered {
@@ -662,7 +679,12 @@ impl<'a> View<'a> {
             (L1::Known(l1), Some(s)) => {
                 let deposit = r.ty == DEPOSIT_TX_TYPE;
                 let fork = FeeFork::at(ctx.chain_id, ctx.timestamp);
-                let (gas, mut fee, da) = l1.cost(fork, s.value, deposit);
+                let (mut gas, mut fee, mut da) = l1.cost(fork, s.value, deposit);
+
+
+                if s.tx.is_post_exec() {
+                    (gas, fee, da) = (0, U256::ZERO, da.map(|_| 0));
+                }
 
                 if logset_blockcheck::header::opbnb(ctx.chain_id)
                     && tx_gas_price(&s.tx, ctx.base_fee).is_zero()
@@ -713,6 +735,9 @@ impl<'a> View<'a> {
         }
         if let Some(fee) = r.base_fee {
             put(&mut o, "baseFee", qu(fee));
+        }
+        if let Some(refund) = self.refunds.get(&i) {
+            put(&mut o, "opGasRefund", q(*refund));
         }
         if let Some(l1) = ctx.l1_block_number {
             crate::nitro::receipt_fields(l1, self.extras.map(|x| x[i]), &mut o, &mut missing);
@@ -1012,13 +1037,13 @@ pub fn qu(n: U256) -> String {
     format!("{n:#x}")
 }
 
-/// OP-stack chains whose own RPC reports a Jovian deposit receipt's `blobGasUsed` as `0x0`: a
-/// deposit has no DA footprint (Jovian spec), as op-reth reports it since
-/// ethereum-optimism/optimism commit 7b7f4394a (2026-11-19). Elsewhere the tier serves the
-/// footprint of the deposit's bytes, as the older op-reth those chains' RPCs run reports it
-/// (November 2026: Base, OP Mainnet, Zora, World Chain, Mode, Katana, Celo, X Layer).
+
+
+
+
+
 pub fn deposits_report_no_da_footprint(chain_id: u64) -> bool {
-    // Unichain, Unichain Sepolia, Soneium, Swellchain, Ink, Ink Sepolia and OP Sepolia.
+
     matches!(
         chain_id,
         130 | 1301 | 1868 | 1923 | 57_073 | 763_373 | 11_155_420

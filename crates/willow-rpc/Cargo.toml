@@ -1,13 +1,13 @@
 [package]
 name = "willow-rpc"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 license = "MIT"
-description = "A verifying JSON-RPC client for Willow: every response is verified on your machine against proofs and a light client, with an alloy transport"
+description = "A verifying JSON-RPC client for Willow's verifiable RPC: every response is verified on your machine against proofs and a light client, with an alloy transport"
 repository = "https://github.com/willow-network/willow-verify"
 homepage = "https://api.willow.tech/verify/"
 readme = "README.md"
-keywords = ["ethereum", "rpc", "light-client", "verification", "alloy"]
+keywords = ["verifiable-rpc", "ethereum", "rpc", "light-client", "alloy"]
 categories = ["cryptography::cryptocurrencies", "network-programming"]
 
 # The Rust counterpart of @willow-network/rpc (web/client): the same method table, refusals and

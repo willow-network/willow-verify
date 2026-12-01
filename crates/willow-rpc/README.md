@@ -1,6 +1,6 @@
 # willow-rpc
 
-A verifying client for Willow's RPC, for Rust. For every request it fetches a proof from Willow,
+A verifying client for Willow's verifiable RPC, for Rust. For every request it fetches a proof from Willow,
 verifies it on your machine with the same Rust verifiers the verify page at
 <https://api.willow.tech/verify/> runs, ties the block to its chain with a light client, and
 returns the standard JSON-RPC response built from the proven data alone. A value that fails

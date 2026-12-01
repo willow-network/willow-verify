@@ -25,6 +25,16 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
 use crate::error::Error;
 use crate::fork_schedule::{CAPELLA_PAYLOAD_FIELDS, DENEB_PAYLOAD_FIELDS};
 use crate::gindex::PathKind;
@@ -32,6 +42,10 @@ use beacon_cl_core::ssz::Bytes32;
 
 
 pub const BLOB_MAGIC: u32 = 0x5741_4E31;
+
+pub const BLOB_MAGIC_BID: u32 = 0x5741_4E32;
+
+pub const MAX_HEADER_LEN: usize = 2048;
 
 
 
@@ -76,7 +90,40 @@ pub struct Witness {
 
 
     pub branch_payload: [Bytes32; 7],
+
+    pub bid: Option<BidTarget>,
 }
+
+
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BidTarget {
+
+    pub parent_block_hash: Bytes32,
+
+    pub branch: [Bytes32; 14],
+
+    pub header: Vec<u8>,
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -200,7 +247,7 @@ pub fn decode_blob(blob: &[u8]) -> Result<Witness, Error> {
     let mut r = Reader::new(blob);
 
     let magic = r.u32("magic")?;
-    if magic != BLOB_MAGIC {
+    if magic != BLOB_MAGIC && magic != BLOB_MAGIC_BID {
         return Err(Error::BadMagic { got: magic });
     }
 
@@ -222,6 +269,35 @@ pub fn decode_blob(blob: &[u8]) -> Result<Witness, Error> {
 
     let n_siblings = r.u16("n_siblings")? as usize;
     let siblings = r.nodes(n_siblings, "siblings")?;
+
+    if magic == BLOB_MAGIC_BID {
+        let parent_block_hash = r.node("parent_block_hash")?;
+        let mut branch = [[0u8; 32]; 14];
+        for n in branch.iter_mut() {
+            *n = r.node("branch_bid")?;
+        }
+        let n_header = r.u16("n_header")? as usize;
+        if n_header > MAX_HEADER_LEN {
+            return Err(Error::HeaderTooLong { len: n_header });
+        }
+        let header = r.take(n_header, "header")?.to_vec();
+        r.finish()?;
+        return Ok(Witness {
+            anchor_slot,
+            anchor_state_root,
+            branch_state_root,
+            target_slot,
+            path,
+            siblings,
+            payload_leaves: Vec::new(),
+            branch_payload: [[0u8; 32]; 7],
+            bid: Some(BidTarget {
+                parent_block_hash,
+                branch,
+                header,
+            }),
+        });
+    }
 
     let n_payload_leaves = r.u8("n_payload_leaves")?;
     if n_payload_leaves as usize != CAPELLA_PAYLOAD_FIELDS
@@ -249,5 +325,6 @@ pub fn decode_blob(blob: &[u8]) -> Result<Witness, Error> {
         siblings,
         payload_leaves,
         branch_payload,
+        bid: None,
     })
 }

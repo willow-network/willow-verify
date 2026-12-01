@@ -68,6 +68,8 @@
 
 
 
+
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReceiptGate {
 
@@ -81,7 +83,29 @@ pub struct ReceiptGate {
 
 
     pub pol: bool,
+
+
+    pub post_exec: bool,
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 pub const DEPOSIT_TX_TYPE: u8 = 0x7E;
@@ -93,6 +117,31 @@ pub const NITRO_TX_TYPES: [u8; 6] = [0x64, 0x65, 0x66, 0x68, 0x69, 0x6A];
 
 
 pub const FEE_CURRENCY_TX_TYPE: u8 = 0x7B;
+
+
+
+pub const POST_EXEC_TX_TYPE: u8 = 0x7D;
+
+pub const POST_EXEC_VERSION: u8 = 1;
+
+
+
+
+
+pub fn lagoon_time(chain_id: u64) -> Option<u64> {
+    match chain_id {
+        OP_MAINNET | UNICHAIN | INK | 1868 => Some(1_799_683_201),
+        11_155_420 | 1301 | 763_373 => Some(1_796_918_401),
+        _ => None,
+    }
+}
+
+
+
+
+pub fn post_exec_allowed(chain_id: u64) -> bool {
+    lagoon_time(chain_id).is_some()
+}
 
 
 
@@ -182,6 +231,7 @@ pub fn receipt_gate(chain_id: u64) -> ReceiptGate {
         nitro: NITRO_CHAIN_IDS.contains(&chain_id) || SERVED_NITRO_CHAIN_IDS.contains(&chain_id),
         fee_currency: FEE_CURRENCY_CHAIN_IDS.contains(&chain_id),
         pol: POL_CHAIN_IDS.contains(&chain_id),
+        post_exec: post_exec_allowed(chain_id),
     }
 }
 
@@ -297,15 +347,12 @@ pub fn receipt_gate(chain_id: u64) -> ReceiptGate {
 
 
 
+pub const OP_MAINNET: u64 = 10;
+pub const UNICHAIN: u64 = 130;
 
 
 
-
-
-
-
-
-
+pub const INK: u64 = 57073;
 
 
 

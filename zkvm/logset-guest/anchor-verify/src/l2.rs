@@ -18,9 +18,17 @@ pub struct OpChain {
     pub name: &'static str,
     pub registry: Address,
 
+
+    pub portal: Option<Address>,
+
     pub proposers: &'static [Address],
     pub super_root: bool,
 }
+
+
+
+
+
 
 
 
@@ -37,6 +45,7 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 8453,
         name: "Base",
         registry: address!("909f6cf47ed12f010A796527f562bFc26C7F4E72"),
+        portal: None,
         proposers: &[address!("c1366Fabe614d42D367A1ecE61821238A1d31cF5")],
         super_root: false,
     },
@@ -44,20 +53,29 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 10,
         name: "OP Mainnet",
         registry: address!("23B2C62946350F4246f9f9D027e071f0264FD113"),
-        proposers: &[address!("473300df21D047806A082244b417f96b32f13A33")],
+        portal: Some(address!("bEb5Fc579115071764c7423A4f12eDde41f106Ed")),
+        proposers: &[
+            address!("c27ba3E0Fc01567a5E57Ae0c391AA98cECBA5bE0"),
+            address!("473300df21D047806A082244b417f96b32f13A33"),
+        ],
         super_root: true,
     },
     OpChain {
         chain_id: 130,
         name: "Unichain",
         registry: address!("27Cf508E4E3Aa8d30b3226aC3b5Ea0e8bcaCAFF9"),
-        proposers: &[address!("86b392ca30ad7453c8d88b56eb5a04fd0e2175b7")],
+        portal: Some(address!("0bd48f6B86a26D3a217d0Fa6FfE2B491B956A7a2")),
+        proposers: &[
+            address!("86b392ca30ad7453c8d88b56eb5a04fd0e2175b7"),
+            address!("c27ba3E0Fc01567a5E57Ae0c391AA98cECBA5bE0"),
+        ],
         super_root: true,
     },
     OpChain {
         chain_id: 57073,
         name: "Ink",
         registry: address!("Ee018bAf058227872540AC60eFbd38b023d9dAe2"),
+        portal: Some(address!("5d66C1782664115999C47c9fA5cd031f495D3e4F")),
         proposers: &[address!("3832bfbeF03173E4C49a00ec0DD178817A02D177")],
         super_root: true,
     },
@@ -65,13 +83,18 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 1868,
         name: "Soneium",
         registry: address!("4890928941e62e273dA359374b105F803329F473"),
-        proposers: &[address!("400c164C4a8cA84385B70EEd6eB03ea847c8E1b8")],
+        portal: None,
+        proposers: &[
+            address!("49Cc743aE58FB4ae6cb8F72f000960da5b299B37"),
+            address!("400c164C4a8cA84385B70EEd6eB03ea847c8E1b8"),
+        ],
         super_root: true,
     },
     OpChain {
         chain_id: 7777777,
         name: "Zora",
         registry: address!("54027b388330415a34b2dBa9E6d25895649eEFf1"),
+        portal: None,
         proposers: &[address!("48247032092e7b0ecf5dEF611ad89eaf3fC888Dd")],
         super_root: false,
     },
@@ -79,6 +102,7 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 480,
         name: "World Chain",
         registry: address!("90BB48fe3310499Db36437dCAE642F721e32d094"),
+        portal: None,
         proposers: &[address!("2307278fC8aB0005974A6DeD2FA6d1187333a223")],
         super_root: false,
     },
@@ -86,6 +110,7 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 42220,
         name: "Celo",
         registry: address!("8fE58d2168b5412Cf1Bd212cE6137f8b7300222d"),
+        portal: None,
         proposers: &[address!("79D14553D6B3484F5612272B43c219A882415d33")],
         super_root: false,
     },
@@ -93,6 +118,7 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 196,
         name: "X Layer",
         registry: address!("000590BB65ab1864a7AD46d6B957cC9a4F2C149d"),
+        portal: None,
         proposers: &[address!("E43944421681170648E10007f73816e04F74394F")],
         super_root: false,
     },
@@ -100,6 +126,7 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 11155420,
         name: "OP Sepolia",
         registry: address!("a1Cec548926eb5d69aa3B7B57d371EdBdD03e64b"),
+        portal: Some(address!("16Fc5058F25648194471939df75CF27A2fdC48BC")),
         proposers: &[address!("9884C33C65111DA7Bbed0e63cD2392F503b135F5")],
         super_root: true,
     },
@@ -107,6 +134,7 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 84532,
         name: "Base Sepolia",
         registry: address!("2fF5cC82dBf333Ea30D8ee462178ab1707315355"),
+        portal: None,
         proposers: &[address!("db84125F2F4229c81c579F41BC129C71B174Eb58")],
         super_root: false,
     },
@@ -114,13 +142,18 @@ pub const OP_CHAINS: [OpChain; 13] = [
         chain_id: 1301,
         name: "Unichain Sepolia",
         registry: address!("Bb6cA820978442750B682663efA851AD4131127b"),
-        proposers: &[address!("97E74f93DF7Fb8eb2542d0Cc42DFB21AaBB40800")],
+        portal: Some(address!("0d83dab629f0e0F9d36c0Cbc89B69a489f0751bD")),
+        proposers: &[
+            address!("97E74f93DF7Fb8eb2542d0Cc42DFB21AaBB40800"),
+            address!("9884C33C65111DA7Bbed0e63cD2392F503b135F5"),
+        ],
         super_root: true,
     },
     OpChain {
         chain_id: 763373,
         name: "Ink Sepolia",
         registry: address!("299D7Ea9f0B584cfaF2a5341D151B44967594cA9"),
+        portal: Some(address!("5c1d29C6c9C8b0800692acC95D700bcb4966A1d7")),
         proposers: &[address!("2282d49d805333D8cd6ddda52B32aC07d6e4e51B")],
         super_root: true,
     },
@@ -143,6 +176,85 @@ pub const MAX_DESCENT: usize = 32_768;
 pub const MAX_DESCENT_BYTES: usize = 16 << 20;
 
 const CHALLENGER_WINS: u8 = 1;
+
+
+
+
+pub const ZK_DISPUTE_GAME: u32 = 10;
+
+
+
+
+
+
+pub fn super_root_preimage(game_type: u32, extra: &[u8]) -> Option<&[u8]> {
+    if game_type == ZK_DISPUTE_GAME {
+        extra.get(4..)
+    } else {
+        Some(extra)
+    }
+}
+
+
+
+
+
+
+
+pub fn at_position(super_root: bool, top: &L2Header, sequence: u64) -> bool {
+    if super_root {
+        top.timestamp <= sequence
+    } else {
+        top.number == sequence
+    }
+}
+
+
+
+
+pub(crate) fn claimed_output(
+    chain: &OpChain,
+    at: &impl Fn(Address, &str, &[[u8; 32]]) -> Result<Bytes, Failure>,
+    game: Address,
+) -> Result<([u8; 32], u64), Failure> {
+    let root_claim = word(&at(game, "rootClaim()", &[])?, 0)?;
+    let sequence = u64::try_from(alloy_primitives::U256::from_be_bytes(word(
+        &at(game, "l2SequenceNumber()", &[])?,
+        0,
+    )?))
+    .map_err(|_| rejected("the game's L2 position is over 64 bits"))?;
+    if !chain.super_root {
+        return Ok((root_claim, sequence));
+    }
+    let game_type = u32::try_from(alloy_primitives::U256::from_be_bytes(word(
+        &at(game, "gameType()", &[])?,
+        0,
+    )?))
+    .map_err(|_| rejected("the game's type is over 32 bits"))?;
+    let extra = returned_bytes(&at(game, "extraData()", &[])?)?;
+    let pre = super_root_preimage(game_type, &extra).unwrap_or_default();
+    if keccak256(pre).0 != root_claim
+        || pre.first() != Some(&1)
+        || pre.len() < 9
+        || (pre.len() - 9) % 64 != 0
+    {
+        return Err(rejected("the game's super root is not its claim"));
+    }
+    if u64::from_be_bytes(pre[1..9].try_into().unwrap()) != sequence {
+        return Err(rejected("the super root's time is not the game's"));
+    }
+    let output = pre[9..]
+        .chunks_exact(64)
+        .find(|p| p[..32] == alloy_primitives::U256::from(chain.chain_id).to_be_bytes::<32>())
+        .map(|p| p[32..].try_into().unwrap())
+        .ok_or_else(|| {
+            rejected(format!(
+                "the super root has no output root for {}",
+                chain.name
+            ))
+        })?;
+    Ok((output, sequence))
+}
 
 fn bad(message: impl Into<String>) -> Failure {
     Failure::new(Kind::MalformedInput, message)
@@ -415,6 +527,69 @@ pub fn confirm_op(
 
 
 
+
+
+
+
+
+pub(crate) fn level_of(
+    chain: &OpChain,
+    at: &impl Fn(Address, &str, &[[u8; 32]]) -> Result<Bytes, Failure>,
+    game: Address,
+) -> Result<&'static str, Failure> {
+    let g = address_word(game);
+    let mut registry = chain.registry;
+    let u64_word = |w: [u8; 32], what: &str| {
+        u64::try_from(alloy_primitives::U256::from_be_bytes(w))
+            .map_err(|_| rejected(format!("{what} is over 64 bits")))
+    };
+    if as_bool(&at(registry, "isGameClaimValid(address)", &[g])?)? {
+        let Some(portal) = chain.portal else {
+            return Ok("final");
+        };
+        let now = Address::from_slice(&word(&at(portal, "anchorStateRegistry()", &[])?, 0)?[12..]);
+        if now == registry {
+            return Ok("final");
+        }
+        let moved = u64_word(
+            word(&at(now, "retirementTimestamp()", &[])?, 0)?,
+            "the registry's retirement time",
+        )?;
+        let resolved = u64_word(word(&at(game, "resolvedAt()", &[])?, 0)?, "resolvedAt")?;
+        if resolved <= moved {
+            return Ok("final");
+        }
+    }
+    let mut proper = as_bool(&at(registry, "isGameProper(address)", &[g])?)?;
+    if let (false, Some(portal)) = (proper, chain.portal) {
+        let now = Address::from_slice(&word(&at(portal, "anchorStateRegistry()", &[])?, 0)?[12..]);
+        if now != registry {
+            registry = now;
+            if as_bool(&at(registry, "isGameClaimValid(address)", &[g])?)? {
+                return Ok("final");
+            }
+            proper = as_bool(&at(registry, "isGameProper(address)", &[g])?)?;
+        }
+    }
+
+    let respected = as_bool(&at(registry, "isGameRespected(address)", &[g])?)?;
+    let status = word(&at(game, "status()", &[])?, 0)?[31];
+    let creator = Address::from_slice(&word(&at(game, "gameCreator()", &[])?, 0)?[12..]);
+
+    if !proper || !respected || status == CHALLENGER_WINS || !chain.proposers.contains(&creator) {
+        return Err(Failure::new(
+            Kind::Declined,
+            format!(
+                "game {game} is neither valid on Ethereum nor a standing claim by {}'s proposer",
+                chain.name
+            ),
+        ));
+    }
+    Ok("committed")
+}
+
+
+
 pub(crate) fn confirm_op_on(
     lc: &LightClient,
     chain: &OpChain,
@@ -422,7 +597,6 @@ pub(crate) fn confirm_op_on(
     answer: &Value,
     now: u64,
 ) -> Result<L2Confirmed, Failure> {
-    let chain_id = chain.chain_id;
     let (l1, state) = ethereum_at(lc, number, answer, now)?;
     let game: Address = answer
         .get("game")
@@ -430,65 +604,11 @@ pub(crate) fn confirm_op_on(
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| bad("the anchor names no game"))?;
     let at = |to: Address, sig: &str, args: &[[u8; 32]]| {
-        call::call(&state, &l1, to, calldata(sig, args))
+        call::call_on(&state, &l1, lc.net.chain_id(), to, calldata(sig, args))
     };
-    let g = address_word(game);
-    let level = if as_bool(&at(chain.registry, "isGameClaimValid(address)", &[g])?)? {
-        "final"
-    } else {
+    let level = level_of(chain, &at, game)?;
 
-
-        let proper = as_bool(&at(chain.registry, "isGameProper(address)", &[g])?)?;
-        let respected = as_bool(&at(chain.registry, "isGameRespected(address)", &[g])?)?;
-        let status = word(&at(game, "status()", &[])?, 0)?[31];
-        let creator = Address::from_slice(&word(&at(game, "gameCreator()", &[])?, 0)?[12..]);
-
-        if !proper || !respected || status == CHALLENGER_WINS || !chain.proposers.contains(&creator)
-        {
-            return Err(Failure::new(
-                Kind::Declined,
-                format!(
-                    "game {game} is neither valid on Ethereum nor a standing claim by {}'s \
-                     proposer",
-                    chain.name
-                ),
-            ));
-        }
-        "committed"
-    };
-    let root_claim = word(&at(game, "rootClaim()", &[])?, 0)?;
-    let sequence = u64::try_from(alloy_primitives::U256::from_be_bytes(word(
-        &at(game, "l2SequenceNumber()", &[])?,
-        0,
-    )?))
-    .map_err(|_| rejected("the game's L2 position is over 64 bits"))?;
-
-
-    let output_root = if chain.super_root {
-        let pre = returned_bytes(&at(game, "extraData()", &[])?)?;
-        if keccak256(&pre).0 != root_claim
-            || pre.first() != Some(&1)
-            || pre.len() < 9
-            || (pre.len() - 9) % 64 != 0
-        {
-            return Err(rejected("the game's super root is not its claim"));
-        }
-        if u64::from_be_bytes(pre[1..9].try_into().unwrap()) != sequence {
-            return Err(rejected("the super root's time is not the game's"));
-        }
-        pre[9..]
-            .chunks_exact(64)
-            .find(|p| p[..32] == alloy_primitives::U256::from(chain_id).to_be_bytes::<32>())
-            .map(|p| p[32..].try_into().unwrap())
-            .ok_or_else(|| {
-                rejected(format!(
-                    "the super root has no output root for {}",
-                    chain.name
-                ))
-            })?
-    } else {
-        root_claim
-    };
+    let (output_root, sequence) = claimed_output(chain, &at, game)?;
 
 
     let headers = answer
@@ -513,9 +633,7 @@ pub(crate) fn confirm_op_on(
             "the claimed block's header is not the game's output root",
         ));
     }
-    if (chain.super_root && top.timestamp != sequence)
-        || (!chain.super_root && top.number != sequence)
-    {
+    if !at_position(chain.super_root, &top, sequence) {
         return Err(rejected(
             "the claimed block is not at the game's L2 position",
         ));

@@ -26,6 +26,9 @@ use std::collections::HashMap;
 const PRAGUE_TIME: u64 = 1_746_612_311;
 const OSAKA_TIME: u64 = 1_764_798_551;
 
+
+pub const MAINNET_AMSTERDAM_TIME: u64 = beacon_cl_core::fork::MAINNET_GLOAS_TIME;
+
 const CALL_GAS: u64 = 1 << 24;
 
 const MAX_ACCOUNTS: usize = 64;
@@ -276,6 +279,7 @@ pub fn prove_state(state_root: B256, witness: &Value) -> Result<State, Failure> 
             nonce,
             code_hash,
             code: Some(Bytecode::new_raw(Bytes::from(code))),
+            ..Default::default()
         });
         if accounts
             .insert(address, Account { info, storage })
@@ -358,9 +362,39 @@ impl Database for ProvenDb<'_> {
 
 
 
+fn amsterdam_of(chain_id: u64) -> Option<(u64, u64)> {
+    use beacon_cl_core::fork::{SEPOLIA_GENESIS_TIME, SEPOLIA_GLOAS_TIME};
+    match chain_id {
+        1 => Some((MAINNET_AMSTERDAM_TIME, crate::lc::GENESIS_TIME)),
+        crate::lc::sepolia::CHAIN_ID => Some((SEPOLIA_GLOAS_TIME, SEPOLIA_GENESIS_TIME)),
+        _ => None,
+    }
+}
+
+
+
+
+pub fn spec_at(chain_id: u64, timestamp: u64) -> SpecId {
+    if amsterdam_of(chain_id).is_some_and(|(at, _)| timestamp >= at) {
+        SpecId::AMSTERDAM
+    } else if timestamp >= OSAKA_TIME {
+        SpecId::OSAKA
+    } else {
+        SpecId::PRAGUE
+    }
+}
+
+
+fn slot_at(chain_id: u64, timestamp: u64) -> u64 {
+    amsterdam_of(chain_id).map_or(0, |(_, genesis)| timestamp.saturating_sub(genesis) / 12)
+}
+
+
+
 pub fn call(state: &State, block: &Execution, to: Address, data: Bytes) -> Result<Bytes, Failure> {
     call_on(state, block, 1, to, data)
 }
+
 
 
 
@@ -375,13 +409,10 @@ pub fn call_on(
     if block.timestamp < PRAGUE_TIME {
         return Err(rejected("calls are run only at blocks from Prague on"));
     }
-    let spec = if block.timestamp >= OSAKA_TIME {
-        SpecId::OSAKA
-    } else {
-        SpecId::PRAGUE
-    };
-    let mut cfg = CfgEnv::default();
-    cfg.spec = spec;
+    let spec = spec_at(chain_id, block.timestamp);
+
+
+    let mut cfg = CfgEnv::new_with_spec(spec);
     cfg.chain_id = chain_id;
     cfg.disable_nonce_check = true;
     cfg.disable_balance_check = true;
@@ -401,6 +432,7 @@ pub fn call_on(
             0,
             BLOB_BASE_FEE_UPDATE_FRACTION_PRAGUE,
         )),
+        slot_num: slot_at(chain_id, block.timestamp),
     };
     let tx = TxEnv {
         caller: Address::ZERO,

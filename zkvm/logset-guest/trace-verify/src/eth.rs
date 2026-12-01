@@ -10,16 +10,16 @@ use crate::output::{self, Budget, FourBytes, Guard, Lookups, StepCost, StorageSt
 use crate::request::Tracer;
 use crate::state::{Pre, Unreadable};
 use crate::{Stop, Traces, MAX_TRACE_BYTES, TOO_LARGE};
-use alloy::rpc::types::trace::geth::{
-    FourByteFrame, GethDebugBuiltInTracerType, GethDebugTracerType, GethDebugTracingOptions,
-    NoopFrame,
-};
-use alloy::rpc::types::trace::parity::{TraceResultsWithTransactionHash, TraceType};
-use alloy::rpc::types::TransactionInfo;
 use alloy_evm::block::SystemCaller;
 use alloy_evm::eth::EthEvmBuilder;
 use alloy_evm::{Evm, EvmEnv, FromRecoveredTx};
 use alloy_primitives::U256;
+use alloy_rpc_types_eth_2::TransactionInfo;
+use alloy_rpc_types_trace_2::geth::{
+    FourByteFrame, GethDebugBuiltInTracerType, GethDebugTracerType, GethDebugTracingOptions,
+    NoopFrame,
+};
+use alloy_rpc_types_trace_2::parity::{TraceResultsWithTransactionHash, TraceType};
 use logset_blockproof::txs::Decoded;
 use revm::context::result::{EVMError, ResultAndState};
 use revm::context::{BlockEnv, CfgEnv, TxEnv};
@@ -33,45 +33,7 @@ use serde_json::Value;
 
 
 
-const BLOCK_FORKS: [(u64, SpecId); 15] = [
-    (0, SpecId::FRONTIER),
-    (200_000, SpecId::FRONTIER_THAWING),
-    (1_150_000, SpecId::HOMESTEAD),
-    (1_920_000, SpecId::DAO_FORK),
-    (2_463_000, SpecId::TANGERINE),
-    (2_675_000, SpecId::SPURIOUS_DRAGON),
-    (4_370_000, SpecId::BYZANTIUM),
-    (7_280_000, SpecId::PETERSBURG),
-    (9_069_000, SpecId::ISTANBUL),
-    (9_200_000, SpecId::MUIR_GLACIER),
-    (12_244_000, SpecId::BERLIN),
-    (12_965_000, SpecId::LONDON),
-    (13_773_000, SpecId::ARROW_GLACIER),
-    (15_050_000, SpecId::GRAY_GLACIER),
-    (15_537_394, SpecId::MERGE),
-];
-const TIME_FORKS: [(u64, SpecId); 4] = [
-    (1_681_338_455, SpecId::SHANGHAI),
-    (1_710_338_135, SpecId::CANCUN),
-    (1_746_612_311, SpecId::PRAGUE),
-    (1_764_798_551, SpecId::OSAKA),
-];
-
-
-pub fn spec(number: u64, timestamp: u64) -> SpecId {
-    let by_time = TIME_FORKS
-        .iter()
-        .rev()
-        .find(|(at, _)| number >= 15_537_394 && timestamp >= *at)
-        .map(|f| f.1);
-    by_time.unwrap_or_else(|| {
-        BLOCK_FORKS
-            .iter()
-            .rev()
-            .find(|(at, _)| number >= *at)
-            .map_or(SpecId::FRONTIER, |f| f.1)
-    })
-}
+pub use state_verify::call::spec;
 
 
 pub fn evm_env(block: &Block) -> EvmEnv {
@@ -98,6 +60,7 @@ pub fn evm_env(block: &Block) -> EvmEnv {
                 blob_gasprice,
             },
         ),
+        slot_num: state_verify::call::mainnet_slot(h.timestamp),
     };
     EvmEnv {
         cfg_env: cfg,
@@ -247,9 +210,10 @@ where
                     spent()?;
                     let ((mut tracing, storage), _) = i;
                     tracing.set_transaction_gas_limit(gas_limit);
-                    let gas = res.result.gas_used();
+                    let gas = res.result.tx_gas_used();
                     let out = res.result.output().cloned().unwrap_or_default();
-                    let frame = tracing.geth_builder().geth_traces(gas, out, *config);
+                    let mut frame = tracing.geth_builder().geth_traces(gas, out, *config);
+                    output::geth_refunds(&mut frame.struct_logs);
                     let mut v = json(serde_json::to_value(frame))?;
                     storage.write(&mut v, config.is_storage_enabled());
                     (v, res)
@@ -278,7 +242,7 @@ where
                         i.0.set_transaction_gas_limit(gas_limit);
                         let frame =
                             i.0.geth_builder()
-                                .geth_call_traces(cfg, res.result.gas_used());
+                                .geth_call_traces(cfg, res.result.tx_gas_used());
                         let mut v = json(serde_json::to_value(frame))?;
                         output::geth_revert_reasons(&mut v);
                         (v, res)
@@ -328,7 +292,9 @@ where
                             i.0.with_transaction_gas_limit(gas_limit)
                                 .into_parity_builder()
                                 .into_localized_transaction_traces(info);
-                        (json(serde_json::to_value(frame))?, res)
+                        let mut v = json(serde_json::to_value(frame))?;
+                        output::omit_unknown_transaction(&mut v);
+                        (v, res)
                     }
                     _ => return Err(custom("unsupported tracer".into())),
                 },
@@ -365,7 +331,7 @@ pub fn run_block(
 ) -> Result<Traces, Stop> {
     let mut db: Db<'_> = CacheDB::new(pre);
     let env = evm_env(block);
-    let header = alloy::consensus::Header {
+    let header = alloy_consensus_2::Header {
         parent_hash: block.header.parent_hash,
         parent_beacon_block_root: block.header.parent_beacon_block_root,
         number: block.header.number,
@@ -394,12 +360,13 @@ pub fn run_block(
         let sender = tx
             .sender
             .ok_or_else(|| Stop::Failed(format!("transaction {i}: its sender not recovered")))?;
-        let tx_env = TxEnv::from_recovered_tx(envelope.as_ref(), sender);
+        let tx_env = TxEnv::from_recovered_tx(&envelope_2(envelope.as_ref(), i)?, sender);
         let info = TransactionInfo {
             hash: Some(tx.hash),
             index: Some(i as u64),
             block_hash: Some(block.hash),
             block_number: Some(block.number),
+            block_timestamp: None,
             base_fee: block.header.base_fee_per_gas,
         };
 
@@ -416,7 +383,7 @@ pub fn run_block(
         });
         let (v, res) = ran?;
         if !pre.has_missing() {
-            cumulative += res.result.gas_used();
+            cumulative += res.result.tx_gas_used();
             let r = &block.receipts[i];
             let ok = r.success.is_none_or(|s| s == res.result.is_success())
                 && res.result.logs() == r.logs.as_slice();
@@ -439,4 +406,17 @@ pub fn run_block(
         commit(&mut db, res.state, &env);
     }
     Ok(out)
+}
+
+
+
+fn envelope_2(
+    tx: &alloy::consensus::TxEnvelope,
+    i: usize,
+) -> Result<alloy_consensus_2::TxEnvelope, Stop> {
+    use alloy::eips::eip2718::Encodable2718;
+    use alloy_eips_2::eip2718::Decodable2718;
+    let bytes = tx.encoded_2718();
+    alloy_consensus_2::TxEnvelope::decode_2718(&mut bytes.as_slice())
+        .map_err(|e| Stop::Failed(format!("transaction {i}: {e}")))
 }

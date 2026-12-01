@@ -5,6 +5,7 @@
 
 
 
+
 use crate::bls::{committee_verify, BlsFailure, CommitteeCache};
 use crate::{Failure, Kind};
 use alloy_primitives::{keccak256, U256};
@@ -22,13 +23,24 @@ use std::collections::BTreeMap;
 
 pub const GENESIS_VALIDATORS_ROOT: Bytes32 =
     hex32("4b363db94e286120d76eb905340fdd4e54bfe9f06bf33ff6cf5ad27f511bfe95");
-pub const GENESIS_TIME: u64 = 1_606_824_023;
+pub const GENESIS_TIME: u64 = beacon_cl_core::fork::MAINNET_GENESIS_TIME;
 pub const SECONDS_PER_SLOT: u64 = 12;
 
 
 pub const MAX_START_AGE_SECS: u64 = 30 * 86_400;
 
 const EXECUTION_PAYLOAD_GINDEX: u64 = 25;
+
+
+pub const EXECUTION_BLOCK_HASH_GINDEX_GLOAS: u64 = 2856;
+
+
+const EXECUTION_BLOCK_HASH_GINDEX_CAPELLA: u64 = 412;
+const EXECUTION_BLOCK_HASH_GINDEX_DENEB: u64 = 812;
+
+const FINALIZED_ROOT_GINDEX_GLOAS: u64 = 735;
+const CURRENT_SYNC_COMMITTEE_GINDEX_GLOAS: u64 = 2945;
+const NEXT_SYNC_COMMITTEE_GINDEX_GLOAS: u64 = 2946;
 
 pub const MIN_PARTICIPANTS: usize = SYNC_COMMITTEE_SIZE * 2 / 3 + 1;
 
@@ -70,14 +82,14 @@ pub mod sepolia {
     pub const CHAIN_ID: u64 = 11_155_111;
     pub const GENESIS_VALIDATORS_ROOT: Bytes32 =
         hex32("d8ea171f3c94aea21ebc42a1ed61052acf3f9209c00e4efbaaddac09ed9b8078");
-    pub const GENESIS_TIME: u64 = 1_655_733_600;
-    pub const GLOAS_SLOT: u64 = 353_024 * 32;
+    pub const GENESIS_TIME: u64 = beacon_cl_core::fork::SEPOLIA_GENESIS_TIME;
+    pub const GLOAS_SLOT: u64 = beacon_cl_core::fork::SEPOLIA_GLOAS_SLOT;
     pub const GLOAS_VERSION: [u8; 4] = [0x90, 0x00, 0x00, 0x76];
-    pub const FINALIZED_ROOT_GINDEX: u64 = 735;
-    pub const CURRENT_SYNC_COMMITTEE_GINDEX: u64 = 2945;
-    pub const NEXT_SYNC_COMMITTEE_GINDEX: u64 = 2946;
+    pub const FINALIZED_ROOT_GINDEX: u64 = super::FINALIZED_ROOT_GINDEX_GLOAS;
+    pub const CURRENT_SYNC_COMMITTEE_GINDEX: u64 = super::CURRENT_SYNC_COMMITTEE_GINDEX_GLOAS;
+    pub const NEXT_SYNC_COMMITTEE_GINDEX: u64 = super::NEXT_SYNC_COMMITTEE_GINDEX_GLOAS;
 
-    pub const EXECUTION_BLOCK_HASH_GINDEX: u64 = 2856;
+    pub const EXECUTION_BLOCK_HASH_GINDEX: u64 = super::EXECUTION_BLOCK_HASH_GINDEX_GLOAS;
 
 
 
@@ -95,10 +107,18 @@ struct Rules {
     current_committee: u64,
     next_committee: u64,
     finalized_root: u64,
-    fork: Option<ForkVersion>,
+    fork: ForkVersion,
 }
 
 impl Network {
+
+    pub fn chain_id(self) -> u64 {
+        match self {
+            Network::Mainnet => 1,
+            Network::Sepolia => sepolia::CHAIN_ID,
+        }
+    }
+
     pub fn genesis_time(self) -> u64 {
         match self {
             Network::Mainnet => GENESIS_TIME,
@@ -125,9 +145,13 @@ impl Network {
     }
 
 
+
     fn known(self) -> &'static [&'static str] {
         match self {
-            Network::Mainnet => &["capella", "deneb", "electra", "fulu"],
+            Network::Mainnet if anchor_core::schedule::GLOAS_SLOT == u64::MAX => {
+                &["capella", "deneb", "electra", "fulu"]
+            }
+            Network::Mainnet => &["capella", "deneb", "electra", "fulu", "gloas"],
             Network::Sepolia => &["gloas"],
         }
     }
@@ -150,7 +174,7 @@ impl Network {
                     current_committee: current_sync_committee_gindex(fork),
                     next_committee: next_sync_committee_gindex(fork),
                     finalized_root: finalized_root_gindex(fork),
-                    fork: Some(fork),
+                    fork,
                 })
             }
             Network::Sepolia if slot < sepolia::GLOAS_SLOT => Err(Failure::new(
@@ -163,7 +187,7 @@ impl Network {
                 current_committee: sepolia::CURRENT_SYNC_COMMITTEE_GINDEX,
                 next_committee: sepolia::NEXT_SYNC_COMMITTEE_GINDEX,
                 finalized_root: sepolia::FINALIZED_ROOT_GINDEX,
-                fork: None,
+                fork: ForkVersion::Gloas,
             }),
         }
     }
@@ -182,6 +206,7 @@ const fn current_sync_committee_gindex(fork: ForkVersion) -> u64 {
     match fork {
         ForkVersion::Capella | ForkVersion::Deneb => 54,
         ForkVersion::Electra | ForkVersion::Fulu => 86,
+        ForkVersion::Gloas => CURRENT_SYNC_COMMITTEE_GINDEX_GLOAS,
     }
 }
 
@@ -191,6 +216,7 @@ const fn fork_name(fork: ForkVersion) -> &'static str {
         ForkVersion::Deneb => "deneb",
         ForkVersion::Electra => "electra",
         ForkVersion::Fulu => "fulu",
+        ForkVersion::Gloas => "gloas",
     }
 }
 
@@ -338,13 +364,19 @@ const PAYLOAD_FIELDS: [&str; 17] = [
 
 
 
-pub(crate) fn execution_root(fork: ForkVersion, v: &Value) -> Result<(Bytes32, Execution), Failure> {
+pub(crate) fn execution_root(
+    fork: ForkVersion,
+    v: &Value,
+) -> Result<(Bytes32, Execution), Failure> {
     let m: &Map<String, Value> = v
         .as_object()
         .ok_or_else(|| bad("execution is not an object"))?;
     let count = match fork {
         ForkVersion::Capella => 15,
         ForkVersion::Deneb | ForkVersion::Electra | ForkVersion::Fulu => 17,
+        ForkVersion::Gloas => {
+            return Err(bad("a Gloas header carries no execution payload header"));
+        }
     };
     let names = &PAYLOAD_FIELDS[..count];
     if m.len() != count || names.iter().any(|n| !m.contains_key(*n)) {
@@ -419,14 +451,17 @@ fn fork_of(slot: u64) -> Result<ForkVersion, Failure> {
 }
 
 impl LcHeader {
+
+
     pub(crate) fn parse(net: Network, v: &Value) -> Result<Self, Failure> {
         let beacon = Header::parse(field(v, "beacon")?)?;
-        let Some(fork) = net.rules(beacon.slot)?.fork else {
+        let fork = net.rules(beacon.slot)?.fork;
+        if fork == ForkVersion::Gloas || v.get("execution_block_hash").is_some() {
             return Ok(LcHeader {
                 beacon,
-                execution: gloas_execution(v, &beacon)?,
+                execution: gloas_execution(v, &beacon, fork)?,
             });
-        };
+        }
         let (root, execution) = execution_root(fork, field(v, "execution")?)?;
         let b = branch(v, "execution_branch", 4)?;
         if !verify_branch(&root, &b, EXECUTION_PAYLOAD_GINDEX, &beacon.body_root) {
@@ -446,15 +481,31 @@ impl LcHeader {
 
 
 
-fn gloas_execution(v: &Value, beacon: &Header) -> Result<Execution, Failure> {
+
+fn gloas_execution(v: &Value, beacon: &Header, fork: ForkVersion) -> Result<Execution, Failure> {
     let hash: Bytes32 = fixed(v, "execution_block_hash")?;
-    let g = sepolia::EXECUTION_BLOCK_HASH_GINDEX;
-    let b = branch(
+    let g = match fork {
+        ForkVersion::Gloas => EXECUTION_BLOCK_HASH_GINDEX_GLOAS,
+        ForkVersion::Capella => EXECUTION_BLOCK_HASH_GINDEX_CAPELLA,
+        ForkVersion::Deneb | ForkVersion::Electra | ForkVersion::Fulu => {
+            EXECUTION_BLOCK_HASH_GINDEX_DENEB
+        }
+    };
+    let full = branch(
         v,
         "execution_branch",
-        beacon_cl_core::fork::depth_for_gindex(g),
+        beacon_cl_core::fork::depth_for_gindex(EXECUTION_BLOCK_HASH_GINDEX_GLOAS),
     )?;
-    if !verify_branch(&hash, &b, g, &beacon.body_root) {
+
+    let extra = full.len() - beacon_cl_core::fork::depth_for_gindex(g);
+    if full[..extra].iter().any(|n| *n != [0u8; 32]) {
+        return Err(rejected(format!(
+            "the execution branch of slot {} is not padded with zeros",
+            beacon.slot
+        )));
+    }
+    let b = &full[extra..];
+    if !verify_branch(&hash, b, g, &beacon.body_root) {
         return Err(rejected(format!(
             "the execution block of slot {} is not under its body root",
             beacon.slot
@@ -550,6 +601,8 @@ pub struct LightClient {
 
 
     chain: Option<(Value, BTreeMap<u64, Value>)>,
+
+    followed: Option<u64>,
 }
 
 
@@ -622,7 +675,9 @@ fn verify_signature(
     .map_err(|e| {
         rejected(match e {
             BlsFailure::InvalidPublicKey(i) => format!("committee key {i} is not a valid key"),
-            BlsFailure::InvalidAggregateKey => "the committee's aggregate key is not a valid key".into(),
+            BlsFailure::InvalidAggregateKey => {
+                "the committee's aggregate key is not a valid key".into()
+            }
             BlsFailure::InvalidSignature => "the signature is not a valid BLS signature".into(),
             BlsFailure::AggregateIsIdentity => "no signers".into(),
             BlsFailure::VerificationFailed => format!(
@@ -646,21 +701,57 @@ impl LightClient {
             checkpoint_slot,
             committees: BTreeMap::new(),
             chain: None,
+            followed: None,
         }
     }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    fn within_age(&self, slot: u64, now: u64) -> bool {
+        now.saturating_sub(self.net.slot_time(slot)) <= MAX_START_AGE_SECS
+    }
+
+
+
     pub fn check_age(&self, now: u64) -> Result<(), Failure> {
-        if now.saturating_sub(self.net.slot_time(self.checkpoint_slot)) > MAX_START_AGE_SECS {
-            return Err(Failure::new(
-                Kind::StaleCheckpoint,
-                format!(
-                    "this page's starting point on {} is more than 30 days old",
-                    self.net.name()
-                ),
-            ));
+        let slot = self.followed.unwrap_or(self.checkpoint_slot);
+        if self.within_age(slot, now) {
+            return Ok(());
         }
-        Ok(())
+        let name = self.net.name();
+        Err(Failure::new(
+            Kind::StaleCheckpoint,
+            if slot > self.checkpoint_slot {
+                format!("this service's light client last followed {name} more than 30 days ago")
+            } else {
+                format!("this page's starting point on {name} is more than 30 days old")
+            },
+        ))
     }
 
 
@@ -688,6 +779,9 @@ impl LightClient {
         self.committees.clear();
         self.committees.insert(p, committee);
         self.chain = Some((v.clone(), BTreeMap::new()));
+        if self.followed.is_some() {
+            self.followed = Some(self.checkpoint_slot);
+        }
         Ok(p)
     }
 
@@ -904,5 +998,8 @@ impl LightClient {
     pub fn reset(&mut self) {
         self.committees.clear();
         self.chain = None;
+        if self.followed.is_some() {
+            self.followed = Some(self.checkpoint_slot);
+        }
     }
 }
