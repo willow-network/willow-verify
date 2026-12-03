@@ -213,7 +213,7 @@ where
                     let gas = res.result.tx_gas_used();
                     let out = res.result.output().cloned().unwrap_or_default();
                     let mut frame = tracing.geth_builder().geth_traces(gas, out, *config);
-                    output::geth_refunds(&mut frame.struct_logs);
+                    output::geth_struct_logs(&mut frame.struct_logs);
                     let mut v = json(serde_json::to_value(frame))?;
                     storage.write(&mut v, config.is_storage_enabled());
                     (v, res)

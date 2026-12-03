@@ -1,5 +1,18 @@
 # Changes
 
+## 0.4.3
+
+- **Log proofs from Lagoon need 0.4.3.** With OP's Lagoon upgrade, Willow's log proofs move to the
+  OpenVM 2.1.0 programs (key entry 2 on Willow's verifier contracts): on Ethereum from block
+  26,831,552, and on Base, OP Mainnet, Unichain, Ink, Arbitrum One and Robinhood Chain for blocks
+  from 2027-01-11 16:00:01 UTC. 0.4.3 verifies proofs under the 2.1.0 programs' keys and keeps
+  verifying those made under the 2.0.2 programs. 0.4.2 and earlier trust only the 2.0.2 keys, so
+  they refuse every log proof made after the move.
+- **Struct logs' `returnData`** (`enableReturnData`): a step where the last call returned nothing
+  (or none has returned yet) carries no `returnData`, as geth and reth write it. 0.4.2 wrote `0x`.
+- **Starting point:** ships Ethereum's checkpoint at slot 15,769,600 (2026-11-30, the same
+  bootstrap at two beacon APIs).
+
 ## 0.4.2
 
 - **OP Mainnet, Unichain and Ink after Upgrade 22.** Their `committed` and `final` anchors read the

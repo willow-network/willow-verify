@@ -1085,8 +1085,8 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openvm-circuit"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "abi_stable",
  "backtrace",
@@ -1120,8 +1120,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-circuit-derive"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "itertools 0.14.0",
  "proc-macro2",
@@ -1131,8 +1131,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-circuit-primitives"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "derive-new 0.6.0",
  "itertools 0.14.0",
@@ -1149,8 +1149,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-circuit-primitives-derive"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "itertools 0.14.0",
  "proc-macro2",
@@ -1160,8 +1160,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-codec-derive"
-version = "2.0.1"
-source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.0.1#362c7ad8c6b042b320471a137e3eadec7ec69a44"
+version = "2.1.0"
+source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -1171,8 +1171,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-cpu-backend"
-version = "2.0.1"
-source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.0.1#362c7ad8c6b042b320471a137e3eadec7ec69a44"
+version = "2.1.0"
+source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 dependencies = [
  "cfg-if",
  "derive-new 0.7.0",
@@ -1196,8 +1196,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-cuda-builder"
-version = "2.0.1"
-source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.0.1#362c7ad8c6b042b320471a137e3eadec7ec69a44"
+version = "2.1.0"
+source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 dependencies = [
  "cc",
  "glob",
@@ -1205,8 +1205,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-instructions"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "backtrace",
  "derive-new 0.6.0",
@@ -1222,8 +1222,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-instructions-derive"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "quote",
  "syn 2.0.119",
@@ -1231,8 +1231,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-poseidon2-air"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "derivative",
  "lazy_static",
@@ -1249,8 +1249,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-recursion-circuit-derive"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "quote",
  "syn 2.0.119",
@@ -1258,8 +1258,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-stark-backend"
-version = "2.0.1"
-source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.0.1#362c7ad8c6b042b320471a137e3eadec7ec69a44"
+version = "2.1.0"
+source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 dependencies = [
  "cfg-if",
  "derivative",
@@ -1289,8 +1289,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-stark-sdk"
-version = "2.0.1"
-source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.0.1#362c7ad8c6b042b320471a137e3eadec7ec69a44"
+version = "2.1.0"
+source = "git+https://github.com/openvm-org/stark-backend.git?tag=v2.1.0#a6b4761ad9a098f3a166740d22ad60b96400cd65"
 dependencies = [
  "dashmap",
  "derive-new 0.7.0",
@@ -1314,8 +1314,8 @@ dependencies = [
 
 [[package]]
 name = "openvm-verify-stark-host"
-version = "2.0.2"
-source = "git+https://github.com/willow-network/openvm.git?rev=c016b6d8c5e1b749cb23c47e1f836cf4332e1831#c016b6d8c5e1b749cb23c47e1f836cf4332e1831"
+version = "2.1.0"
+source = "git+https://github.com/willow-network/openvm.git?rev=228fb717fd6131689a415ea7b27d1deb088259b8#228fb717fd6131689a415ea7b27d1deb088259b8"
 dependencies = [
  "bitcode",
  "eyre",
@@ -1327,7 +1327,7 @@ dependencies = [
  "p3-field",
  "serde",
  "thiserror 1.0.69",
- "zstd",
+ "zstd 0.14.5",
 ]
 
 [[package]]
@@ -2384,7 +2384,7 @@ dependencies = [
  "openvm-stark-sdk",
  "openvm-verify-stark-host",
  "sha2",
- "zstd",
+ "zstd 0.13.3",
 ]
 
 [[package]]
@@ -2547,7 +2547,16 @@ version = "0.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e91ee311a569c327171651566e07972200e76fcfe2242a4fa446149a3881c08a"
 dependencies = [
- "zstd-safe",
+ "zstd-safe 7.3.0",
+]
+
+[[package]]
+name = "zstd"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
+dependencies = [
+ "zstd-safe 8.4.0",
 ]
 
 [[package]]
@@ -2560,10 +2569,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "zstd-sys"
-version = "2.1.2+zstd.1.5.7"
+name = "zstd-safe"
+version = "8.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "481ada9c543b2323cbb7bbdbb5249177fbf0188ed959ed2c15e4b22421c84ed3"
+checksum = "9b09bddd92c53b91833f4df03e0ea07e02d8367cfcd15a3b9acda94fc273f793"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.0+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
 dependencies = [
  "cc",
  "pkg-config",

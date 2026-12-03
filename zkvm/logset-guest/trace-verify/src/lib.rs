@@ -233,6 +233,38 @@ fn span(block: &Block, job: &Job) -> Result<(usize, Option<usize>), Failure> {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #[derive(Clone, Debug)]
 pub struct ProvenTrace {
     pub chain_id: u64,

@@ -36,13 +36,14 @@ codegen-units = 1
 
 
 
+
 [patch."https://github.com/openvm-org/openvm.git"]
-openvm-circuit = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-circuit-derive = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-circuit-primitives = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-circuit-primitives-derive = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-instructions = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-instructions-derive = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-poseidon2-air = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-recursion-circuit-derive = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
-openvm-verify-stark-host = { git = "https://github.com/willow-network/openvm.git", rev = "c016b6d8c5e1b749cb23c47e1f836cf4332e1831" }
+openvm-circuit = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-circuit-derive = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-circuit-primitives = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-circuit-primitives-derive = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-instructions = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-instructions-derive = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-poseidon2-air = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-recursion-circuit-derive = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }
+openvm-verify-stark-host = { git = "https://github.com/willow-network/openvm.git", rev = "228fb717fd6131689a415ea7b27d1deb088259b8" }

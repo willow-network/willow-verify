@@ -176,103 +176,133 @@ pub fn verify_one(
 
 pub const ETH2_DST: &[u8] = DST;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bls12_381::Scalar;
 
-    fn committee() -> (Vec<Scalar>, Vec<[u8; 48]>, [u8; 48]) {
-        let sks: Vec<Scalar> = (1..=512u64).map(Scalar::from).collect();
-        let pks: Vec<[u8; 48]> = sks
-            .iter()
-            .map(|s| G1Affine::from(G1Projective::generator() * s).to_compressed())
-            .collect();
-        let total = sks.iter().fold(Scalar::zero(), |a, s| a + s);
-        let agg = G1Affine::from(G1Projective::generator() * total).to_compressed();
-        (sks, pks, agg)
-    }
 
-    fn sign(sks: &[Scalar], bits: &[u8; 64], msg: &[u8; 32]) -> [u8; 96] {
-        let sk = (0..512)
-            .filter(|&i| bits[i / 8] & (1 << (i % 8)) != 0)
-            .fold(Scalar::zero(), |a, i| a + sks[i]);
-        let h = <G2Projective as HashToCurve<ExpandMsgXmd<sha2::Sha256>>>::hash_to_curve(msg, DST);
-        G2Affine::from(h * sk).to_compressed()
-    }
 
-    fn bits_without(missing: &[usize]) -> [u8; 64] {
-        let mut b = [0xffu8; 64];
-        for &i in missing {
-            b[i / 8] &= !(1 << (i % 8));
-        }
-        b
-    }
 
-    #[test]
-    fn the_aggregate_less_the_non_signers_verifies_as_the_signers_keys_do() {
-        let (sks, pks, agg) = committee();
-        let msg = [7u8; 32];
-        let bits = bits_without(&[3, 100, 511]);
-        let sig = sign(&sks, &bits, &msg);
-        let cache = CommitteeCache::new(512);
-        assert_eq!(committee_verify(&cache, &pks, &agg, &bits, &sig, &msg), Ok(509));
 
-        assert_eq!(committee_verify(&cache, &pks, &agg, &bits, &sig, &msg), Ok(509));
 
-        let all = sign(&sks, &[0xff; 64], &msg);
-        assert_eq!(
-            committee_verify(&cache, &pks, &agg, &bits, &all, &msg),
-            Err(BlsFailure::VerificationFailed)
-        );
 
-        assert_eq!(
-            committee_verify(&cache, &pks, &agg, &bits, &sig, &[8u8; 32]),
-            Err(BlsFailure::VerificationFailed)
-        );
-        let fewer = bits_without(&[3, 100, 511, 7]);
-        assert_eq!(
-            committee_verify(&cache, &pks, &agg, &fewer, &sig, &msg),
-            Err(BlsFailure::VerificationFailed)
-        );
-    }
 
-    #[test]
-    fn half_or_fewer_signing_sums_the_signers_keys() {
-        let (sks, pks, agg) = committee();
-        let msg = [9u8; 32];
-        let mut bits = [0u8; 64];
-        bits[..12].fill(0xff);
-        let sig = sign(&sks, &bits, &msg);
-        let cache = CommitteeCache::new(512);
-        assert_eq!(committee_verify(&cache, &pks, &agg, &bits, &sig, &msg), Ok(96));
 
-        assert_eq!(
-            committee_verify(&CommitteeCache::new(512), &pks, &[0u8; 48], &bits, &sig, &msg),
-            Ok(96)
-        );
-    }
 
-    #[test]
-    fn a_bad_key_or_aggregate_is_refused_where_it_is_read() {
-        let (sks, pks, agg) = committee();
-        let msg = [5u8; 32];
-        let bits = bits_without(&[10]);
-        let sig = sign(&sks, &bits, &msg);
-        let mut bad = pks.clone();
-        bad[10] = [0xffu8; 48];
-        assert_eq!(
-            committee_verify(&CommitteeCache::new(512), &bad, &agg, &bits, &sig, &msg),
-            Err(BlsFailure::InvalidPublicKey(10))
-        );
-        assert_eq!(
-            committee_verify(&CommitteeCache::new(512), &pks, &[0xffu8; 48], &bits, &sig, &msg),
-            Err(BlsFailure::InvalidAggregateKey)
-        );
 
-        let wrong_sum = pks[2];
-        assert_eq!(
-            committee_verify(&CommitteeCache::new(512), &pks, &wrong_sum, &bits, &sig, &msg),
-            Err(BlsFailure::VerificationFailed)
-        );
-    }
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

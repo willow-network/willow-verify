@@ -27,6 +27,21 @@ pub const PROGRAM_KEYS: &str = include_str!("../../pins/program-keys.txt");
 pub const AGG_VK: &[u8] = include_bytes!("../../pins/vk/agg.vk");
 
 
+
+
+
+pub mod legacy {
+
+    pub const PROGRAM_KEYS: &str = include_str!("../../pins/v2.0.2/program-keys.txt");
+
+    pub const AGG_VK: &[u8] = include_bytes!("../../pins/v2.0.2/vk/agg.vk");
+
+    pub const LEAF_BASELINE: &[u8] = include_bytes!("../../pins/v2.0.2/vk/logset-leaf.baseline");
+
+    pub const L1_BASELINE: &[u8] = include_bytes!("../../pins/v2.0.2/vk/logset-idxagg.baseline");
+}
+
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
 
@@ -111,6 +126,23 @@ pub fn minted() -> Result<Vec<Minted>, String> {
 }
 
 
+pub fn legacy_minted() -> Result<Vec<Minted>, String> {
+    parse(legacy::PROGRAM_KEYS).map_err(|e| format!("pins/v2.0.2/program-keys.txt: {e}"))
+}
+
+
+pub fn legacy_key(kind: Kind) -> Result<[u8; 32], String> {
+
+
+
+    legacy_minted()?
+        .into_iter()
+        .find(|m| m.guest == kind.guest())
+        .map(|m| m.key)
+        .ok_or_else(|| format!("pins/v2.0.2/program-keys.txt has no {}", kind.guest()))
+}
+
+
 fn parse(text: &'static str) -> Result<Vec<Minted>, String> {
     const GUESTS: [&str; 3] = ["logset-leaf", "logset-index", "logset-idxagg"];
     #[derive(PartialEq)]
@@ -185,10 +217,19 @@ pub fn key(kind: Kind) -> Result<[u8; 32], String> {
 
 
 
+
 pub fn client_keys() -> Result<logset_query::Keys, String> {
+    let both = |kind| -> Result<Vec<[u8; 32]>, String> {
+        let mut v = vec![key(kind)?];
+        let old = legacy_key(kind)?;
+        if !v.contains(&old) {
+            v.push(old);
+        }
+        Ok(v)
+    };
     Ok(logset_query::Keys {
-        segment: vec![key(Kind::L1)?],
-        leaf: vec![key(Kind::Leaf)?],
+        segment: both(Kind::L1)?,
+        leaf: both(Kind::Leaf)?,
     })
 }
 
@@ -225,10 +266,74 @@ pub fn verifying_keys() -> Result<(AggVk, Vec<(Kind, VerificationBaseline)>), St
 
 
 #[cfg(feature = "verifier")]
+pub fn legacy_verifying_keys() -> Result<(AggVk, Vec<(Kind, VerificationBaseline)>), String> {
+    let agg: AggVk = bitcode::deserialize(legacy::AGG_VK)
+        .map_err(|e| format!("pins/v2.0.2/vk/agg.vk does not decode: {e}"))?;
+    let mut out = Vec::new();
+    for (kind, bytes) in [(Kind::Leaf, legacy::LEAF_BASELINE), (Kind::L1, legacy::L1_BASELINE)] {
+        let g = kind.guest();
+        let baseline: VerificationBaseline = bitcode::deserialize(bytes)
+            .map_err(|e| format!("pins/v2.0.2/vk/{g}.baseline does not decode: {e}"))?;
+        let (got, want) = (program_key(&baseline), legacy_key(kind)?);
+        if got != want {
+            return Err(format!(
+                "pins/v2.0.2/vk/{g}.baseline is for 0x{}, but the 2.0.2 {g} key is 0x{}",
+                hex::encode(got),
+                hex::encode(want)
+            ));
+        }
+        if baseline.internal_recursive_vk_commit.vk_pre_hash != agg.pre_hash {
+            return Err(format!(
+                "pins/v2.0.2/vk/{g}.baseline expects another internal-recursive key than its agg.vk"
+            ));
+        }
+        out.push((kind, baseline));
+    }
+    Ok((agg, out))
+}
+
+
+
+#[cfg(feature = "verifier")]
 pub fn check() -> Result<OvmCheck, String> {
     let (agg, programs) = verifying_keys()?;
-    Ok(OvmCheck::new(&agg, programs.into_iter().map(|(_, b)| b)))
+    let mut c = OvmCheck::new(&agg, programs.into_iter().map(|(_, b)| b));
+    let (old_agg, old) = legacy_verifying_keys()?;
+    c.extend(&old_agg, old.into_iter().map(|(_, b)| b));
+    Ok(c)
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

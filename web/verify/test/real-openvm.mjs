@@ -4,7 +4,9 @@
 //   node web/verify/test/real-openvm.mjs <dist dir> [runs]
 // Data: test/logs/eth-26069632 (an Ethereum leaf and the L1 over its 64-block window) and
 // test/logs/base-52969856 (a Base L1 over two 64-block leaves), from a 10/28 run under the
-// pinned programs. Ethereum's cutover is pinned at 26,361,856 since 10/29,
+// OpenVM 2.0.2 programs, and test/logs/v2.1.0 (the same two L1 windows under the 2.1.0 programs,
+// key entry 2 from Lagoon, from a 12/02 run). Both sets are trusted.
+// Ethereum's cutover is pinned at 26,361,856 since 10/29,
 // after these blocks, so the Ethereum answers must be refused at the pin; the dist must be the test
 // build (build.sh with CHECKPOINT=test), whose log verifier takes a test cutover
 // (Verifier.setTestCutover), and under one at their first block they run in full, as Base's does
@@ -59,14 +61,20 @@ const flipHex = (s, at) => {
 const ovKeys = JSON.parse(ov.keys());
 const pinned = JSON.parse(new Verifier(1, '', '').keys()).pinned.openvm;
 expect('the OpenVM module verifies under the log verifier\'s pinned OpenVM keys', ovKeys.ok && ovKeys.leaf === pinned.leaf[0] && ovKeys.l1 === pinned.segment[0], JSON.stringify(ovKeys));
+// The 2.0.2 programs' keys follow the current ones (pins/v2.0.2/program-keys.txt).
+const legacy = { leaf: pinned.leaf[1], l1: pinned.segment[1] };
+expect('the log verifier also trusts the 2.0.2 leaf and L1 keys, after the current ones', pinned.leaf.length === 2 && pinned.segment.length === 2 && legacy.leaf === '28b819642cb4cbd26da3b3762408c71656423fd4267bb71e12a0c76e08490119' && legacy.l1 === '3b585e4468e56c4e4ee629bb67c85e26328301473b4e0d611dde318e47585789', JSON.stringify(pinned));
+const keysOf = (c) => (c.version === '2.1.0' ? ovKeys : legacy);
 // Only the test build's log verifier takes a test cutover; build.sh refuses any other build with it.
 const testBuild = typeof Verifier.prototype.setTestCutover === 'function';
 expect('the dist is the test build (CHECKPOINT=test), whose log verifier takes a test cutover', testBuild);
 
 const CASES = [
-  { name: 'Ethereum leaf (block 26069632)', file: 'eth-26069632/block.json', kind: 'leaf' },
-  { name: 'Ethereum L1 (26069632-26069695, 64 one-block leaves deferred)', file: 'eth-26069632/segment.json', kind: 'l1' },
-  { name: 'Base L1 (52969856-52969983, two 64-block leaves deferred)', file: 'base-52969856/segment.json', kind: 'l1' },
+  { name: 'Ethereum leaf (block 26069632)', file: 'eth-26069632/block.json', kind: 'leaf', version: '2.0.2' },
+  { name: 'Ethereum L1 (26069632-26069695, 64 one-block leaves deferred)', file: 'eth-26069632/segment.json', kind: 'l1', version: '2.0.2' },
+  { name: 'Base L1 (52969856-52969983, two 64-block leaves deferred)', file: 'base-52969856/segment.json', kind: 'l1', version: '2.0.2' },
+  { name: 'Ethereum L1 under 2.1.0 (26069632-26069695)', file: 'v2.1.0/eth-26069632/segment.json', kind: 'l1', version: '2.1.0' },
+  { name: 'Base L1 under 2.1.0 (52969856-52969983)', file: 'v2.1.0/base-52969856/segment.json', kind: 'l1', version: '2.1.0' },
 ];
 
 for (const c of CASES) {
@@ -121,7 +129,7 @@ for (const c of CASES) {
     wrongSystem(`refused at the pinned cutover (OpenVM from block ${Number(pinnedFrom)})`, { cutover: 'pinned' });
     if (!testBuild) {
       const [part] = answer.parts;
-      const e = ov.check(Buffer.from(c.kind === 'leaf' ? ovKeys.leaf : ovKeys.l1, 'hex'), proofFile(part.proof), Buffer.from(part.publicValues.slice(2), 'hex'));
+      const e = ov.check(Buffer.from(c.kind === 'leaf' ? keysOf(c).leaf : keysOf(c).l1, 'hex'), proofFile(part.proof), Buffer.from(part.publicValues.slice(2), 'hex'));
       expect(`${c.file}: the OpenVM module alone verifies the proof under its pinned key`, e === undefined, e);
       continue;
     }
@@ -138,13 +146,15 @@ for (const c of CASES) {
     const rep = ok.r.report;
     const cutover = cut === 'pinned' ? pinnedFrom : `0x${cut.toString(16)}`;
     expect(`${c.file}: the report counts one OpenVM proof from the first block, under cutover ${cutover}`, rep.proofs.openvm === 1 && rep.proofs.sp1 === 0 && rep.openvmFrom === answer.fromBlock && rep.cutover === cutover, JSON.stringify({ proofs: rep.proofs, openvmFrom: rep.openvmFrom, cutover: rep.cutover }));
-    expect(`${c.file}: the check names its system`, ok.checks.length === 1 && ok.checks[0].system === 'openvm', JSON.stringify(ok.checks.map((x) => x.system)));
+    // The current keys are tried first, so a 2.0.2 proof is refused once (by its shape) before its own key.
+    const tries = c.version === '2.1.0' ? 1 : 2;
+    expect(`${c.file}: the check names its system, ${tries} key(s) tried`, ok.checks.length === tries && ok.checks.every((x) => x.system === 'openvm'), JSON.stringify(ok.checks.map((x) => x.system)));
   }
   // Verify times: the whole answer through both modules, and the OpenVM proof check alone.
   const [part] = answer.parts;
   const proof = proofFile(part.proof);
   const pv = Buffer.from(part.publicValues.slice(2), 'hex');
-  const key = Buffer.from(c.kind === 'leaf' ? ovKeys.leaf : ovKeys.l1, 'hex');
+  const key = Buffer.from(c.kind === 'leaf' ? keysOf(c).leaf : keysOf(c).l1, 'hex');
   const alone = [];
   const whole = [];
   for (let i = 0; i < RUNS; i++) {
@@ -178,7 +188,7 @@ for (const c of CASES) {
   const asSp1 = () => new Uint8Array(Buffer.concat([Buffer.from([1, 0, 0, 0]), proof.subarray(4)]));
   const asSp1Cut = testBuild ? null : 'pinned';
   neg('an OpenVM proof with an SP1 tag', { proofs: asSp1, cutover: asSp1Cut });
-  neg('an OpenVM proof with an SP1 tag, OpenVM keys entered as SP1 keys', { proofs: asSp1, seg: ovKeys.l1, leaf: ovKeys.leaf, cutover: asSp1Cut });
+  neg('an OpenVM proof with an SP1 tag, OpenVM keys entered as SP1 keys', { proofs: asSp1, seg: keysOf(c).l1, leaf: keysOf(c).leaf, cutover: asSp1Cut });
   neg('bytes of neither system', { proofs: () => new Uint8Array(Buffer.concat([Buffer.from('OVM3'), proof.subarray(4)])) }, /neither an SP1 nor an OpenVM proof/);
   // The other kind's real proof in its place: another program, so another key.
   const otherFile = c.kind === 'leaf' ? join(here, 'logs/eth-26069632/store/l1/26069632-26069695.proof') : join(here, 'logs/eth-26069632/store/leaf/26069632-9c515fec4200c98aa049fd273312827d683afa5af0da67a785e336a3acdd2063.proof');

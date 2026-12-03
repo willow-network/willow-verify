@@ -145,7 +145,7 @@ export interface WillowVerifier {
   close(): void;
 }
 
-export const VERSION = '0.4.2';
+export const VERSION = '0.4.3';
 const ORIGIN = 'https://api.willow.tech';
 const RPC_PATH = /^(.*\/rpc\/)(\d+)(\/.*)?$/;
 /** eth_getLogs over at most this many blocks goes by block-receipts proofs. */

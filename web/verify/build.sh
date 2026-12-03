@@ -57,7 +57,9 @@ SOURCES=(rust-toolchain.toml crates/arb-exec crates/network/src/beacon crates/op
   zkvm/logset-guest-openvm/verify zkvm/logset-guest-openvm/verify-wasm vendor/brotli
   zkvm/logset-guest-openvm/pins/program-keys.txt zkvm/logset-guest-openvm/pins/vk
   zkvm/logset-guest-openvm/pins/logset-leaf.sha256 zkvm/logset-guest-openvm/pins/logset-idxagg.sha256
-  )
+  zkvm/logset-guest-openvm/pins/v2.0.2/program-keys.txt
+  zkvm/logset-guest-openvm/pins/v2.0.2/vk/agg.vk zkvm/logset-guest-openvm/pins/v2.0.2/vk/logset-leaf.baseline
+  zkvm/logset-guest-openvm/pins/v2.0.2/vk/logset-idxagg.baseline)
 
 # stage <crate, relative to the repo> <dir>: SOURCES copied into <dir>, which becomes the crate's
 # workspace root, with the crate's lock file, release profile and git [patch]es (a [patch] only

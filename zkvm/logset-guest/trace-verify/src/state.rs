@@ -27,6 +27,16 @@ impl Missing {
     pub fn is_empty(&self) -> bool {
         self.accounts.is_empty() && self.slots.is_empty()
     }
+
+
+
+
+
+
+
+
+
+
 }
 
 
@@ -198,6 +208,17 @@ impl<'a> Pre<'a> {
             }
         }
     }
+
+
+
+
+
+
+
+
+
+
+
 
 
     pub fn block_hash(&self, number: u64) -> Option<B256> {

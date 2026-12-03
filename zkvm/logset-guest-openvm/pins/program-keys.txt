@@ -1,13 +1,13 @@
 # The OpenVM program keys this build trusts: their key table and field-LE commits, and nothing else.
 # verify/src/pinned.rs reads this file.
 guest          elf                            bytes    sha256      program key (exe commit limbs, big-endian)
-logset-leaf    logset-program-openvm          194184   427e764c…   0x28b819642cb4cbd26da3b3762408c71656423fd4267bb71e12a0c76e08490119
-logset-index   logset-index-program-openvm    230948   56a72fc0…   0x483b92da536f304c406dba280f4456e65f737b2e4692be09432655c31d6dc04d
-logset-idxagg  logset-idxagg-program-openvm   208948   bc100328…   0x3b585e4468e56c4e4ee629bb67c85e26328301473b4e0d611dde318e47585789
+logset-leaf    logset-program-openvm          194132   a25e8e7b…   0x1f9664851726aea3496a3a6d0aaf487148fe1bf6566edeaf3570804b19f9cead
+logset-index   logset-index-program-openvm    230664   f1b9adfd…   0x1697590a5002f8d65b66cd9a496177924b07286643bed59c73325af62cd324c9
+logset-idxagg  logset-idxagg-program-openvm   209244   d1f1ad77…   0x474511ff0ceb4d31360ecc47650ba83d04a137a531f4e295098510a76ced49ac
 
 commits, field-LE (8 canonical BabyBear limbs, each u32 LE: the pin and deferral-output format)
 guest          exe commit                                                           vm commit
-logset-leaf    0x6419b828d2cbb42c76b3a36d16c70824d43f42561eb77b266ec7a01219014908   0x4a35385af45c6242b40e1c11a1f6741a287ba32b23fdd6634d11ab62f222514d
-logset-index   0xda923b484c306f5328ba6d40e656440f2e7b735f09be9246c35526434dc06d1d   0x4a35385af45c6242b40e1c11a1f6741a287ba32b23fdd6634d11ab62f222514d
-logset-idxagg  0x445e583b4e6ce568bb29e64e265ec86747018332610d4e3b8e31de1d89575847   0xc16f6976a6272c33c021115742b0c658dc35f8174c35493d40f0d977266ffc38
+logset-leaf    0x8564961fa3ae26176d3a6a497148af0af61bfe48afde6e564b807035adcef919   0xc64b180cb18a6e52373d9a4dcfa49b4685082801328b0d37afb8141e55230a28
+logset-index   0x0a599716d6f802509acd665b927761496628074b9cd5be43f65a3273c924d32c   0xc64b180cb18a6e52373d9a4dcfa49b4685082801328b0d37afb8141e55230a28
+logset-idxagg  0xff114547314deb0c47cc0e363da80b65a537a10495e2f431a7108509ac49ed6c   0x7531485f99378f4ac40df844a7c03831716b430ba101e4005253ce2cf5660920
 

@@ -67,34 +67,34 @@ pub fn run(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
 
-    #[test]
-    fn answers_each_line_in_order_under_the_minted_keys_only() {
-        let leaf = hex::encode(pinned::key(Kind::Leaf).unwrap());
-        let input = format!(
-            "{leaf} 00 4f564d32\n{} 00 4f564d32\ntwo fields\n{leaf} zz 00\n",
-            "07".repeat(32)
-        );
-        let mut out = Vec::new();
-        run(input.as_bytes(), &mut out).unwrap();
-        let out = String::from_utf8(out).unwrap();
-        let lines: Vec<&str> = out.lines().collect();
-        assert_eq!(lines.len(), 5, "{out}");
-        assert_eq!(lines[0], ready_line().unwrap());
-        assert!(lines[0].starts_with("ready 28b81964"), "{}", lines[0]);
-        assert!(lines[1].starts_with("fail proof bytes"), "{}", lines[1]);
-        assert!(
-            lines[2].starts_with("fail no OpenVM program with key 0x0707"),
-            "{}",
-            lines[2]
-        );
-        assert_eq!(
-            lines[3],
-            "fail request is not `<key> <public values> <proof>`"
-        );
-        assert!(lines[4].starts_with("fail public values"), "{}", lines[4]);
-    }
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

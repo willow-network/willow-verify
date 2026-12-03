@@ -691,10 +691,14 @@ pub fn revert_reason(data: &[u8]) -> Option<String> {
 
 
 
-pub fn geth_refunds(logs: &mut [alloy_rpc_types_trace_2::geth::StructLog]) {
+
+pub fn geth_struct_logs(logs: &mut [alloy_rpc_types_trace_2::geth::StructLog]) {
     for log in logs {
         if log.refund_counter == Some(0) {
             log.refund_counter = None;
+        }
+        if log.return_data.as_ref().is_some_and(|d| d.is_empty()) {
+            log.return_data = None;
         }
     }
 }

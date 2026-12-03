@@ -292,7 +292,9 @@ async fn a_tampered_response_or_a_failed_openvm_proof_never_reaches_the_app() {
 
 /// How the helper starts decides: one trusting other programs fails the check (`internal`); one
 /// that says `error` and exits is unavailable; one that fails on a proof fails that check and is
-/// started afresh for the next.
+/// started afresh for the next. An OpenVM proof is checked under each trusted key set in turn
+/// (the 2.1.0 keys, then the 2.0.2 keys), so the helper here dies on its first proof in each of
+/// its first two runs: both checks of the first answer's proof fail, and the third run serves.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_helpers_start_and_failures() {
     let other = script("echo 'ready 00 11 22'\nwhile read line; do echo ok; done");
@@ -308,8 +310,9 @@ async fn the_helpers_start_and_failures() {
         (-32099, Some("no-verifier".into()))
     );
     let once = script(
-        "echo \"ready $KEYS\"\nif [ -e \"$DIR/died\" ]; then while read line; do echo ok; done; \
-         else touch \"$DIR/died\"; read line; exit 3; fi",
+        "echo \"ready $KEYS\"\nif [ -e \"$DIR/died2\" ]; then while read line; do echo ok; done; \
+         elif [ -e \"$DIR/died1\" ]; then touch \"$DIR/died2\"; read line; exit 3; \
+         else touch \"$DIR/died1\"; read line; exit 3; fi",
     );
     let (h, r, _, _, _) = base_flow(Some(once), |_| {}).await;
     assert_eq!(code_kind(&r.unwrap_err()), (-32098, Some("logs".into())));

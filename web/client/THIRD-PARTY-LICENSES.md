@@ -225,14 +225,14 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | anchor, items, openvm, state, stellar, verifier |
 | op-revm | 20.0.0 | MIT OR Apache-2.0 | state |
 | opaque-debug | 0.3.1 | MIT OR Apache-2.0 | anchor |
-| openvm-circuit | 2.0.2 | MIT OR Apache-2.0 | openvm |
-| openvm-circuit-primitives | 2.0.2 | MIT OR Apache-2.0 | openvm |
-| openvm-cpu-backend | 2.0.1 | MIT OR Apache-2.0 | openvm |
-| openvm-instructions | 2.0.2 | MIT OR Apache-2.0 | openvm |
-| openvm-poseidon2-air | 2.0.2 | MIT OR Apache-2.0 | openvm |
-| openvm-stark-backend | 2.0.1 | MIT OR Apache-2.0 | openvm |
-| openvm-stark-sdk | 2.0.1 | MIT OR Apache-2.0 | openvm |
-| openvm-verify-stark-host | 2.0.2 | MIT OR Apache-2.0 | openvm |
+| openvm-circuit | 2.1.0 | MIT OR Apache-2.0 | openvm |
+| openvm-circuit-primitives | 2.1.0 | MIT OR Apache-2.0 | openvm |
+| openvm-cpu-backend | 2.1.0 | MIT OR Apache-2.0 | openvm |
+| openvm-instructions | 2.1.0 | MIT OR Apache-2.0 | openvm |
+| openvm-poseidon2-air | 2.1.0 | MIT OR Apache-2.0 | openvm |
+| openvm-stark-backend | 2.1.0 | MIT OR Apache-2.0 | openvm |
+| openvm-stark-sdk | 2.1.0 | MIT OR Apache-2.0 | openvm |
+| openvm-verify-stark-host | 2.1.0 | MIT OR Apache-2.0 | openvm |
 | ordered-float | 4.6.0 | MIT | openvm |
 | p256 | 0.13.2 | Apache-2.0 OR MIT | anchor, state |
 | p3-air | 0.4.3 | MIT OR Apache-2.0 | openvm |
@@ -427,8 +427,10 @@ The WebAssembly modules in `wasm/` are compiled from Willow's verifier crates (M
 | zkhash-axiom | 0.2.0 | MIT OR Apache-2.0 | openvm |
 | zmij | 1.0.23 | MIT | anchor, items, openvm, state, stellar, verifier |
 | zstd | 0.13.3 | MIT | openvm |
+| zstd | 0.14.5 | BSD-3-Clause | openvm |
 | zstd-safe | 7.3.0 | BSD-3-Clause | openvm |
-| zstd-sys | 2.1.2+zstd.1.5.7 | BSD-3-Clause | openvm |
+| zstd-safe | 8.4.0 | BSD-3-Clause | openvm |
+| zstd-sys | 2.2.0+zstd.1.6.0 | BSD-3-Clause AND BSD-2-Clause | openvm |
 
 ## The Rust standard library
 
@@ -9263,14 +9265,14 @@ Authors: RustCrypto Developers.
     IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
 
-## openvm-circuit 2.0.2
+## openvm-circuit 2.1.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/
 Authors: OpenVM Authors.
 
 Its package carries no license file; these are at the root of its repository's checkout.
 
-`LICENSE-APACHE` (openvm-circuit 2.0.2):
+`LICENSE-APACHE` (openvm-circuit 2.1.0):
 
                                      Apache License
                                Version 2.0, January 2004
@@ -9474,7 +9476,7 @@ Its package carries no license file; these are at the root of its repository's c
        See the License for the specific language governing permissions and
        limitations under the License.
 
-`LICENSE-MIT` (openvm-circuit 2.0.2):
+`LICENSE-MIT` (openvm-circuit 2.1.0):
 
     MIT License
 
@@ -9498,82 +9500,82 @@ Its package carries no license file; these are at the root of its repository's c
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-## openvm-circuit-primitives 2.0.2
+## openvm-circuit-primitives 2.1.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/
 Authors: OpenVM Authors.
 
 Its package carries no license file; these are at the root of its repository's checkout.
 
-`LICENSE-APACHE` (openvm-circuit-primitives 2.0.2): the same text as `LICENSE-APACHE` (openvm-circuit 2.0.2) above.
+`LICENSE-APACHE` (openvm-circuit-primitives 2.1.0): the same text as `LICENSE-APACHE` (openvm-circuit 2.1.0) above.
 
-`LICENSE-MIT` (openvm-circuit-primitives 2.0.2): the same text as `LICENSE-MIT` (openvm-circuit 2.0.2) above.
+`LICENSE-MIT` (openvm-circuit-primitives 2.1.0): the same text as `LICENSE-MIT` (openvm-circuit 2.1.0) above.
 
-## openvm-cpu-backend 2.0.1
+## openvm-cpu-backend 2.1.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/stark-backend
 Authors: OpenVM contributors.
 
 Its package carries no license file; these are at the root of its repository's checkout.
 
-`LICENSE-APACHE` (openvm-cpu-backend 2.0.1): the same text as `LICENSE-APACHE` (openvm-circuit 2.0.2) above.
+`LICENSE-APACHE` (openvm-cpu-backend 2.1.0): the same text as `LICENSE-APACHE` (openvm-circuit 2.1.0) above.
 
-`LICENSE-MIT` (openvm-cpu-backend 2.0.1): the same text as `LICENSE-MIT` (openvm-circuit 2.0.2) above.
+`LICENSE-MIT` (openvm-cpu-backend 2.1.0): the same text as `LICENSE-MIT` (openvm-circuit 2.1.0) above.
 
-## openvm-instructions 2.0.2
-
-License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/
-Authors: OpenVM Authors.
-
-Its package carries no license file; these are at the root of its repository's checkout.
-
-`LICENSE-APACHE` (openvm-instructions 2.0.2): the same text as `LICENSE-APACHE` (openvm-circuit 2.0.2) above.
-
-`LICENSE-MIT` (openvm-instructions 2.0.2): the same text as `LICENSE-MIT` (openvm-circuit 2.0.2) above.
-
-## openvm-poseidon2-air 2.0.2
+## openvm-instructions 2.1.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/
 Authors: OpenVM Authors.
 
 Its package carries no license file; these are at the root of its repository's checkout.
 
-`LICENSE-APACHE` (openvm-poseidon2-air 2.0.2): the same text as `LICENSE-APACHE` (openvm-circuit 2.0.2) above.
+`LICENSE-APACHE` (openvm-instructions 2.1.0): the same text as `LICENSE-APACHE` (openvm-circuit 2.1.0) above.
 
-`LICENSE-MIT` (openvm-poseidon2-air 2.0.2): the same text as `LICENSE-MIT` (openvm-circuit 2.0.2) above.
+`LICENSE-MIT` (openvm-instructions 2.1.0): the same text as `LICENSE-MIT` (openvm-circuit 2.1.0) above.
 
-## openvm-stark-backend 2.0.1
+## openvm-poseidon2-air 2.1.0
+
+License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/
+Authors: OpenVM Authors.
+
+Its package carries no license file; these are at the root of its repository's checkout.
+
+`LICENSE-APACHE` (openvm-poseidon2-air 2.1.0): the same text as `LICENSE-APACHE` (openvm-circuit 2.1.0) above.
+
+`LICENSE-MIT` (openvm-poseidon2-air 2.1.0): the same text as `LICENSE-MIT` (openvm-circuit 2.1.0) above.
+
+## openvm-stark-backend 2.1.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/stark-backend
 Authors: OpenVM contributors.
 
 Its package carries no license file; these are at the root of its repository's checkout.
 
-`LICENSE-APACHE` (openvm-stark-backend 2.0.1): the same text as `LICENSE-APACHE` (openvm-circuit 2.0.2) above.
+`LICENSE-APACHE` (openvm-stark-backend 2.1.0): the same text as `LICENSE-APACHE` (openvm-circuit 2.1.0) above.
 
-`LICENSE-MIT` (openvm-stark-backend 2.0.1): the same text as `LICENSE-MIT` (openvm-circuit 2.0.2) above.
+`LICENSE-MIT` (openvm-stark-backend 2.1.0): the same text as `LICENSE-MIT` (openvm-circuit 2.1.0) above.
 
-## openvm-stark-sdk 2.0.1
+## openvm-stark-sdk 2.1.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/stark-backend
 Authors: OpenVM contributors.
 
 Its package carries no license file; these are at the root of its repository's checkout.
 
-`LICENSE-APACHE` (openvm-stark-sdk 2.0.1): the same text as `LICENSE-APACHE` (openvm-circuit 2.0.2) above.
+`LICENSE-APACHE` (openvm-stark-sdk 2.1.0): the same text as `LICENSE-APACHE` (openvm-circuit 2.1.0) above.
 
-`LICENSE-MIT` (openvm-stark-sdk 2.0.1): the same text as `LICENSE-MIT` (openvm-circuit 2.0.2) above.
+`LICENSE-MIT` (openvm-stark-sdk 2.1.0): the same text as `LICENSE-MIT` (openvm-circuit 2.1.0) above.
 
-## openvm-verify-stark-host 2.0.2
+## openvm-verify-stark-host 2.1.0
 
 License: MIT OR Apache-2.0. Source: https://github.com/openvm-org/
 Authors: OpenVM Authors.
 
 Its package carries no license file; these are at the root of its repository's checkout.
 
-`LICENSE-APACHE` (openvm-verify-stark-host 2.0.2): the same text as `LICENSE-APACHE` (openvm-circuit 2.0.2) above.
+`LICENSE-APACHE` (openvm-verify-stark-host 2.1.0): the same text as `LICENSE-APACHE` (openvm-circuit 2.1.0) above.
 
-`LICENSE-MIT` (openvm-verify-stark-host 2.0.2): the same text as `LICENSE-MIT` (openvm-circuit 2.0.2) above.
+`LICENSE-MIT` (openvm-verify-stark-host 2.1.0): the same text as `LICENSE-MIT` (openvm-circuit 2.1.0) above.
 
 ## ordered-float 4.6.0
 
@@ -15029,12 +15031,12 @@ Authors: Alexandre Bury <alexandre.bury@gmail.com>.
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## zstd-safe 7.3.0
+## zstd 0.14.5
 
 License: BSD-3-Clause. Source: https://github.com/gyscos/zstd-rs
 Authors: Alexandre Bury <alexandre.bury@gmail.com>.
 
-`LICENSE` (zstd-safe 7.3.0):
+`LICENSE` (zstd 0.14.5):
 
     BSD 3-Clause License
 
@@ -15065,14 +15067,60 @@ Authors: Alexandre Bury <alexandre.bury@gmail.com>.
     OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-## zstd-sys 2.1.2+zstd.1.5.7
+## zstd-safe 7.3.0
 
 License: BSD-3-Clause. Source: https://github.com/gyscos/zstd-rs
 Authors: Alexandre Bury <alexandre.bury@gmail.com>.
 
-`LICENSE` (zstd-sys 2.1.2+zstd.1.5.7): the same text as `LICENSE` (zstd-safe 7.3.0) above.
+`LICENSE` (zstd-safe 7.3.0): the same text as `LICENSE` (zstd 0.14.5) above.
 
-`LICENSE.BSD-3-Clause` (zstd-sys 2.1.2+zstd.1.5.7):
+## zstd-safe 8.4.0
+
+License: BSD-3-Clause. Source: https://github.com/gyscos/zstd-rs
+Authors: Alexandre Bury <alexandre.bury@gmail.com>.
+
+`LICENSE` (zstd-safe 8.4.0): the same text as `LICENSE` (zstd 0.14.5) above.
+
+## zstd-sys 2.2.0+zstd.1.6.0
+
+License: BSD-3-Clause AND BSD-2-Clause. Source: https://github.com/gyscos/zstd-rs
+Authors: Alexandre Bury <alexandre.bury@gmail.com>.
+
+`LICENSE` (zstd-sys 2.2.0+zstd.1.6.0): the same text as `LICENSE` (zstd 0.14.5) above.
+
+`LICENSE.BSD-2-Clause` (zstd-sys 2.2.0+zstd.1.6.0):
+
+    The decoders for legacy formats, in zstd/lib/legacy/, include code under the
+    2-clause BSD license:
+
+    BSD 2-Clause License
+
+    Copyright (C) 2013-2016, Yann Collet.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+        * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+        * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+`LICENSE.BSD-3-Clause` (zstd-sys 2.2.0+zstd.1.6.0):
 
     The auto-generated bindings are under the 3-clause BSD license:
 
