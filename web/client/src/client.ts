@@ -1,9 +1,9 @@
-import { Anchors, atLeast, L1_CHAINS, type Anchored, type Level } from './anchor.js';
+import { Anchors, atLeast, CLAIM_CHAINS, L1_CHAINS, type Anchored, type Level } from './anchor.js';
 import { InlineBackend, isNoVerifier, lightClientOf, type AnchorStart, type Backend } from './backend.js';
 import { BEACON_APIS, BERA_COMET_APIS, chooseCheckpoint, chooseStarts, SHIPPED_CHECKPOINT, type BeraStart, type BnbStart, type Checkpoint } from './checkpoint.js';
 import { WillowRpcError, WillowUnverifiableError, WillowVerificationError } from './errors.js';
 import { hexToBytes, inBloom, isAddress, isHash, keccakHex, sameHex, slotKey, toNumber, toQuantity } from './hex.js';
-import { Batcher, MAX_BATCH, type Reply } from './http.js';
+import { Batcher, gzipFetch, MAX_BATCH, type Reply } from './http.js';
 import { Lru } from './lru.js';
 import { spawnNodeWorker, spawnWorker } from './platform.js';
 import { defaultStorage, isNode, type KeyValueStorage } from './storage.js';
@@ -98,11 +98,29 @@ export interface WillowOptions {
    * `proven` asks for Willow's log proof and waits up to `logsTimeoutMs`.
    */
   longLogRanges?: 'unproven' | 'proven';
+  /**
+   * `safe` and `finalized` on an OP Stack or Arbitrum chain: `node` (default) leaves them the
+   * node's tags, which can't be verified (kind `tag`); `claims` takes `finalized` as the block of
+   * the chain's newest claim valid on Ethereum (level `final`) and `safe` as that of its proposer's
+   * newest standing claim (level `committed`), both verified. Claims run behind the node's tags:
+   * hours for `safe`, days for `finalized`. A claim that can't be anchored throws, also with flag.
+   */
+  l2Tags?: 'node' | 'claims';
   /** The verifier modules; default the package's own wasm builds. */
   verifiers?: VerifierModules;
+  /** Every request goes through it; default the global fetch. One passed in is asked for gzip, and a body it returns still gzipped is decoded. */
   fetch?: typeof fetch;
   /** How long eth_getLogs may wait for Willow to prove blocks; default 120000. */
   logsTimeoutMs?: number;
+  /**
+   * A log proof whose charge needs an accept (a key whose plan is billed: a range whose unpaid
+   * blocks cost more than $10): `false` (default) passes Willow's refusal on (-32602, `data.status`
+   * `quote`, `data.quote` the quote); `true` sends `acceptQuote` with every log proof request; a
+   * function is shown the quote, and when it returns true the request is sent again with
+   * `acceptQuote`, its wait for the proof starting then. An `eth_getLogs` filter with
+   * `acceptQuote: true` accepts for that request alone.
+   */
+  acceptQuote?: boolean | ((quote: LogsProofQuote) => boolean | Promise<boolean>);
   /** The clock, in ms (tests). */
   now?: () => number;
   /** Waits between asks for a block newer than the signed head (default 4000, or the server's `retryAfterSeconds`) and between proof-job polls. */
@@ -114,6 +132,42 @@ export interface WillowOptions {
    * (`anchor-waiting`, -32099).
    */
   anchorWaitMs?: number;
+}
+
+/**
+ * Willow's quote for a log proof over a range (`willow_quoteLogsProof`, and `data.quote` of a
+ * refusal that needs an accept): a price and an estimate, not chain data, so nothing here is
+ * verified. Amounts are in micro-dollars.
+ */
+export interface LogsProofQuote {
+  chainId: number;
+  fromBlock: number;
+  toBlock: number;
+  blocks: number;
+  /** Proven already. */
+  provenBlocks: number;
+  /** Being proven by open jobs. */
+  pendingBlocks: number;
+  /** No proof and no open job yet. */
+  freshBlocks: number;
+  /** What the new jobs would prove: the fresh blocks' whole windows. */
+  proveBlocks: number;
+  /** The range runs into a window the chain has not finished: its last block. */
+  waitingFor?: number;
+  priceMicrosPerBlock: number | null;
+  /** What the request is charged: every block of the range at the price, less those paid for already. */
+  amountMicros: number | null;
+  /** Blocks of the range the key's account has paid for already (when Willow's billing says). */
+  paidBlocks?: number;
+  freshAmountMicros: number | null;
+  gpuSecondsPerBlock: number;
+  gpuSeconds: number;
+  /** Until every block of the range has a proof. */
+  estimatedSeconds: number;
+  /** A proof request for the range needs `acceptQuote`. */
+  acceptRequired: boolean;
+  /** Why a proof request for the range would be refused now. */
+  unavailable?: string;
 }
 
 export interface VerificationEvent {
@@ -145,7 +199,7 @@ export interface WillowVerifier {
   close(): void;
 }
 
-export const VERSION = '0.4.3';
+export const VERSION = '0.4.6';
 const ORIGIN = 'https://api.willow.tech';
 const RPC_PATH = /^(.*\/rpc\/)(\d+)(\/.*)?$/;
 /** eth_getLogs over at most this many blocks goes by block-receipts proofs. */
@@ -441,7 +495,9 @@ class Client implements WillowVerifier {
     if (o.minLevel && !['signed', 'committed', 'final'].includes(o.minLevel)) throw new Error('minLevel is signed, committed or final');
     if (o.ethereumHead && !['proposer', 'committee'].includes(o.ethereumHead)) throw new Error('ethereumHead is proposer or committee');
     if (o.longLogRanges && !['unproven', 'proven'].includes(o.longLogRanges)) throw new Error('longLogRanges is unproven or proven');
+    if (o.l2Tags && !['node', 'claims'].includes(o.l2Tags)) throw new Error('l2Tags is node or claims');
     if (o.unverifiable && !['throw', 'flag'].includes(o.unverifiable)) throw new Error('unverifiable is throw or flag');
+    if (o.acceptQuote !== undefined && typeof o.acceptQuote !== 'boolean' && typeof o.acceptQuote !== 'function') throw new Error('acceptQuote is true, false or a function');
     this.chainId = o.chainId;
     this.flagMode = o.unverifiable === 'flag';
     this.now = o.now ?? Date.now;
@@ -449,7 +505,8 @@ class Client implements WillowVerifier {
     const lc = o.lightClientUrl ?? (o.chainId === 1 ? this.url : withChain(this.url, 1));
     if (!lc) throw new Error('lightClientUrl is needed: url does not name a chain as /rpc/{chainId}/');
     this.lcUrl = lc;
-    const fetchImpl = o.fetch ?? globalThis.fetch.bind(globalThis);
+    // A fetch passed in may not ask for gzip; the platform's own does (or its browser does for it).
+    const fetchImpl = o.fetch ? gzipFetch(o.fetch) : globalThis.fetch.bind(globalThis);
     this.batcher = new Batcher({ fetch: fetchImpl, windowMs: o.batchWindowMs ?? 0, maxBatch: MAX_BATCH });
     const nowSec = () => Math.floor(this.now() / 1000);
     // Only a Berachain client uses Berachain's start: no other asks the CometBFT APIs. Browsers ask them too (both send
@@ -663,6 +720,8 @@ class Client implements WillowVerifier {
         return this.resolve(call, p[0]).then((at) => this.item(call, 'receipts', this.target(at), false, at));
       case 'eth_getLogs':
         return this.getLogs(call, p[0]);
+      case 'willow_quoteLogsProof':
+        return this.quote(call);
       case 'debug_traceTransaction':
       case 'trace_transaction':
       case 'trace_replayTransaction':
@@ -789,8 +848,16 @@ class Client implements WillowVerifier {
         call.anchored(f);
         return { number: f.number, hash: f.hash };
       }
+      // l2Tags "claims": the blocks of the chain's newest final and standing claims on Ethereum.
+      const claims = this.o.l2Tags === 'claims';
+      if (claims && CLAIM_CHAINS.has(this.chainId)) {
+        const c = await this.anchors.head(this.chainId, b, call.method);
+        call.anchored(c);
+        return { number: c.number, hash: c.hash };
+      }
       // An L2's tags: the block's contents verify, the tag's meaning does not.
-      if (!this.flagMode) throw new WillowUnverifiableError('tag', `"${b}" on chain ${this.chainId} can't be verified`, call.method);
+      const why = claims ? ' (l2Tags "claims" covers OP Stack and Arbitrum chains)' : '';
+      if (!this.flagMode) throw new WillowUnverifiableError('tag', `"${b}" on chain ${this.chainId} can't be verified${why}`, call.method);
       const r = await this.batcher.call(this.url, 'eth_getBlockByNumber', [b, false]);
       if (r.value.error) throw this.rpcError(r.value.error);
       const n = toNumber((r.value.result as { number?: unknown } | null)?.number);
@@ -1607,14 +1674,25 @@ class Client implements WillowVerifier {
     const f: Record<string, unknown> = { fromBlock: toQuantity(from), toBlock: toQuantity(to) };
     if (filter.address !== undefined) f.address = filter.address;
     if (filter.topics !== undefined) f.topics = filter.topics;
-    const deadline = this.now() + (this.o.logsTimeoutMs ?? 120_000);
+    const timeout = this.o.logsTimeoutMs ?? 120_000;
+    let deadline = this.now() + timeout;
+    // Accepted: sent with every ask of this range, the re-asks while its jobs run too.
+    let accepted = filter.acceptQuote === true || this.o.acceptQuote === true;
     let reply: Reply;
     for (;;) {
-      reply = await this.batcher.call(this.url, 'willow_getLogsProof', [f]);
+      reply = await this.batcher.call(this.url, 'willow_getLogsProof', accepted ? [f, { acceptQuote: true }] : [f]);
       const e = reply.value.error;
       if (!e) break;
-      const d = e.data as { status?: unknown; jobIds?: unknown; jobId?: unknown; retryAfterSeconds?: unknown } | undefined;
+      const d = e.data as { status?: unknown; jobIds?: unknown; jobId?: unknown; retryAfterSeconds?: unknown; quote?: unknown } | undefined;
       const status = d && typeof d === 'object' ? d.status : undefined;
+      const accept = this.o.acceptQuote;
+      if (Number(e.code) === -32602 && status === 'quote' && !accepted && typeof accept === 'function' && d!.quote && typeof d!.quote === 'object') {
+        if (await accept(d!.quote as LogsProofQuote)) {
+          accepted = true;
+          deadline = this.now() + timeout;
+          continue;
+        }
+      }
       if (Number(e.code) === -32000 && (status === 'queued' || status === 'running' || status === 'waiting')) {
         if (this.now() >= deadline) return this.policy(call, 'logs-timeout', `Willow had not proven blocks ${from}-${to} in time`, () => this.standard(call));
         const ids = Array.isArray(d!.jobIds) ? d!.jobIds.filter((x): x is string => typeof x === 'string') : typeof d!.jobId === 'string' ? [d!.jobId] : [];
@@ -1649,11 +1727,28 @@ class Client implements WillowVerifier {
       if (v.kind === 'invalid-filter') throw new WillowRpcError(-32602, v.message);
       throw new WillowVerificationError(v.kind === 'rejected' ? 'logs' : v.kind === 'malformed-input' ? 'malformed' : 'internal', v.message, call.method);
     }
+    // A proof may run past `to` to its window's end (the verifier keeps only the range's logs); its last block is anchored.
     const last = v.report.lastProvenBlock;
-    if (toNumber(last.number) !== to) throw new WillowVerificationError('wrong-range', `the log proof ends at block ${last.number}, not ${to}`, call.method);
-    await this.anchor(call, to, last.hash);
+    const lastNumber = toNumber(last.number);
+    if (lastNumber === null || lastNumber < to) throw new WillowVerificationError('wrong-range', `the log proof ends at block ${last.number}, before ${to}`, call.method);
+    await this.anchor(call, lastNumber, last.hash);
     call.leaves(['[].blockHash', '[].transactionHash']);
     return v.logs;
+  }
+
+  /**
+   * `willow_quoteLogsProof`: Willow's price and time for a log proof over a range, returned as
+   * sent. It is a quote, not chain data, so nothing in it is verified: its event is `unverifiable`
+   * (kind `quote`) whatever `unverifiable` says; a refusal passes through.
+   */
+  private async quote(call: Call): Promise<unknown> {
+    const r = await this.batcher.call(this.url, call.method, call.raw === undefined ? [] : (call.raw as unknown[]));
+    if (r.value.error) {
+      call.status = 'refused';
+      throw this.rpcError(r.value.error);
+    }
+    call.flag('quote', "Willow's quote for a log proof: a price, not chain data");
+    return r.value.result;
   }
 
   private async waitForJobs(call: Call, ids: string[], retryAfter: number | null, deadline: number): Promise<void> {

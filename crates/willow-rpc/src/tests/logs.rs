@@ -155,6 +155,18 @@ async fn base_flow_with(
     timeout: Option<std::time::Duration>,
     tamper: impl Fn(&mut Value) + Send + Sync + 'static,
 ) -> (Harness, Result<Value, crate::Error>, Value, usize, usize) {
+    base_flow_asking(verdict_helper, timeout, None, None, tamper).await
+}
+
+/// [`base_flow_with`], asking for blocks up to `ask_to` (default the segment's last), with the
+/// segment's last block anchored at `anchored` (default the hash the proof gives it).
+async fn base_flow_asking(
+    verdict_helper: Option<PathBuf>,
+    timeout: Option<std::time::Duration>,
+    ask_to: Option<u64>,
+    anchored: Option<String>,
+    tamper: impl Fn(&mut Value) + Send + Sync + 'static,
+) -> (Harness, Result<Value, crate::Error>, Value, usize, usize) {
     let v = json_file(&logs_dir().join("base-52969856/segment.json"));
     let store = logs_dir().join("base-52969856/store");
     let mut resp = v["result"].clone();
@@ -190,7 +202,7 @@ async fn base_flow_with(
     w.anchor(AnchorEntry {
         chain_id: 8453,
         number: to,
-        hash: last["hash"].as_str().unwrap().into(),
+        hash: anchored.unwrap_or_else(|| last["hash"].as_str().unwrap().into()),
         level: "final",
         path: "game",
         time: now - 3600,
@@ -223,7 +235,7 @@ async fn base_flow_with(
     })
     .await;
     let mut f = filter.clone();
-    f["toBlock"] = json!(q(to));
+    f["toBlock"] = json!(q(ask_to.unwrap_or(to)));
     f["fromBlock"] = json!(q(from));
     let r = h.ask("eth_getLogs", json!([f])).await;
     let (x, y) = (asked.load(Ordering::SeqCst), polled.load(Ordering::SeqCst));
@@ -367,6 +379,38 @@ async fn a_helper_that_exits_while_idle_is_started_again() {
     f["toBlock"] = json!(q(n(&v["filter"]["toBlock"])));
     let r = h.ask("eth_getLogs", json!([f])).await;
     assert!(r.is_ok(), "{r:?}");
+}
+
+/// The server answers in windows (Base: 128 blocks), so a proof can end past `toBlock`; the
+/// window's last block, as the proof names it, is anchored. The range asked ends a block before
+/// the window's (52969982 of 52969983): the filter's newest log is at 52969981, so the segment's
+/// recorded range proof answers it too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proof_that_ends_past_to_block_verifies_and_its_last_block_is_anchored() {
+    let segment = json_file(&logs_dir().join("base-52969856/segment.json"));
+    let last = n(&segment["filter"]["toBlock"]);
+    let ask_to = last - 1;
+    let echo = move |a: &mut Value| a["toBlock"] = json!(q(ask_to));
+    let (h, r, v, _, _) = base_flow_asking(None, None, Some(ask_to), None, echo).await;
+    let logs = r.unwrap();
+    let logs = logs.as_array().unwrap();
+    assert_eq!(logs.len() as u64, v["logs"].as_u64().unwrap());
+    assert!(logs.iter().all(|l| n(&l["blockNumber"]) <= ask_to));
+    let e = h.last();
+    assert_eq!(e.status, Status::Verified);
+    assert_eq!(e.block.map(|b| b.number), Some(last));
+    // The last block is anchored as the proof names it: another hash there fails.
+    let other = format!("0x{}", "99".repeat(32));
+    let (_h, r, _, _, _) = base_flow_asking(None, None, Some(ask_to), Some(other), echo).await;
+    assert_eq!(
+        code_kind(&r.unwrap_err()),
+        (-32098, Some("anchor-mismatch".into()))
+    );
+    // A proof that ends before toBlock does not cover the range (the logs verifier refuses it).
+    let past = last + 1;
+    let echo = move |a: &mut Value| a["toBlock"] = json!(q(past));
+    let (_h, r, _, _, _) = base_flow_asking(None, None, Some(past), None, echo).await;
+    assert_eq!(r.unwrap_err().code(), -32098);
 }
 
 #[tokio::test(flavor = "multi_thread")]

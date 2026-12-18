@@ -35,9 +35,42 @@ export function modulesFrom(files: (name: string) => ModuleFiles | Promise<Modul
   };
 }
 
+/** Cloudflare Workers (workerd): no wasm compiled at run time, no module imported by URL. */
+const isWorkers = (): boolean => (globalThis as { navigator?: { userAgent?: unknown } }).navigator?.userAgent === 'Cloudflare-Workers';
+
 /** The package's own builds: `wasm/<name>.js` and `wasm/<name>_bg.wasm` at its root. */
-export function packageModules(base: URL = packageBase()): VerifierModules {
-  return modulesFrom((name) => ({ glue: new URL(`wasm/${name}.js`, base), wasm: new URL(`wasm/${name}_bg.wasm`, base) }));
+export function packageModules(base?: URL): VerifierModules {
+  // Located when a module is first loaded, so a failure is that module's (no-verifier), not the client's construction.
+  return modulesFrom((name) => {
+    if (isWorkers()) throw new Error('Cloudflare Workers load no wasm at run time: pass verifiers: compiledModules(...) with the wasm imported as modules (README)');
+    const at = base ?? packageBase();
+    return { glue: new URL(`wasm/${name}.js`, at), wasm: new URL(`wasm/${name}_bg.wasm`, at) };
+  });
+}
+
+/** One module's glue (`wasm/<name>.js`) and its wasm (`wasm/<name>_bg.wasm`), already compiled. */
+export interface CompiledModule {
+  glue: GlueModule;
+  wasm: WebAssembly.Module;
+}
+
+/**
+ * Modules whose wasm the platform compiled ahead (Cloudflare Workers, which compile none at run
+ * time: `import wasm from '@willow-network/rpc/wasm/items_bg.wasm'`), keyed as `VerifierModules`;
+ * each is instantiated on first use, and its glue keeps the instance. One left out is unverifiable
+ * (`no-verifier`). No promise is kept here: in Workers one made in an ended request never settles.
+ */
+export function compiledModules(modules: { [K in keyof VerifierModules]?: CompiledModule | (() => Promise<CompiledModule>) }): VerifierModules {
+  const out: Record<string, () => Promise<any>> = {};
+  for (const [name, m] of Object.entries(modules)) {
+    if (!m) continue;
+    out[name] = async () => {
+      const { glue, wasm } = typeof m === 'function' ? await m() : m;
+      glue.initSync({ module: wasm });
+      return glue;
+    };
+  }
+  return out as VerifierModules;
 }
 
 /**

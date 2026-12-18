@@ -1,7 +1,8 @@
 // Batching and coalescing: calls within batchWindowMs go out as one JSON-RPC
 // batch of at most 100, identical calls share one item, and a batch response must hold every item.
-import { afterEach, describe, expect, it } from 'vitest';
-import { Batcher, splitArray } from '../src/http.js';
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Batcher, gzipFetch, splitArray } from '../src/http.js';
 import { blockOf, harness, headAt, type Harness } from './support/setup.js';
 import { fixture } from './support/world.js';
 
@@ -92,11 +93,99 @@ describe('the batcher', () => {
     await expect(b.call('http://x/v1/rpc/1/k', 'a', [])).rejects.toMatchObject({ code: -32001, message: 'invalid API key' });
   });
 
+  it("an HTTP 402 (x402) carries Willow's reason and its body; another status, the status alone", async () => {
+    const body = { x402Version: 1, error: "payment required: the proofs of blocks 10-521 cost $10.24, and this API key's balance is $2.00", accepts: [{ scheme: 'exact', network: 'base' }] };
+    const status = (s: number, text: string) => async () => new Response(text, { status: s, headers: { 'content-type': 'application/json' } });
+    const b = new Batcher({ fetch: status(402, JSON.stringify(body)) as any, windowMs: 1 });
+    await expect(b.call('http://x/v1/rpc/1/k', 'a', [])).rejects.toMatchObject({ code: -32603, message: `x responded HTTP 402: ${body.error}`, data: body });
+    await expect(b.single('http://x/v1/rpc/1/k', 'a', [])).rejects.toMatchObject({ code: -32603, message: `x responded HTTP 402: ${body.error}`, data: body });
+    const other = new Batcher({ fetch: status(502, 'bad gateway') as any, windowMs: 1 });
+    await expect(other.call('http://x/v1/rpc/1/k', 'a', [])).rejects.toMatchObject({ code: -32603, message: 'x responded HTTP 502' });
+    const plain = new Batcher({ fetch: status(402, 'Payment Required') as any, windowMs: 1 });
+    await expect(plain.call('http://x/v1/rpc/1/k', 'a', [])).rejects.toMatchObject({ code: -32603, message: 'x responded HTTP 402' });
+  });
+
   it('HTTP 429 is asked again after its Retry-After', async () => {
     let n = 0;
     const f = async () => (n++ === 0 ? new Response('', { status: 429, headers: { 'retry-after': '1' } }) : new Response(JSON.stringify([{ jsonrpc: '2.0', id: 1, result: 'ok' }])));
     const b = new Batcher({ fetch: f as any, windowMs: 1 });
     await expect(b.call('http://x/v1/rpc/1/k', 'a', [])).resolves.toMatchObject({ value: { result: 'ok' } });
     expect(n).toBe(2);
+  });
+});
+
+describe('a fetch passed in, asked for gzip', () => {
+  const BODY = JSON.stringify([{ jsonrpc: '2.0', id: 1, result: 'x'.repeat(4096) }]);
+  /** A fetch answering `body` with `headers`; the headers it was asked with go to `asked`. */
+  const answering = (body: Uint8Array | string, headers: Record<string, string>, asked: Headers[] = []) =>
+    (async (_url: unknown, init?: RequestInit) => {
+      asked.push(new Headers(init?.headers));
+      return new Response(body, { status: 200, headers: { 'content-type': 'application/json', ...headers } });
+    }) as typeof fetch;
+  const call = (f: typeof fetch) => new Batcher({ fetch: gzipFetch(f), windowMs: 1 }).call('http://x/v1/rpc/1/k', 'a', []);
+
+  it('a body still gzipped (as tor-js returns it) is decoded, and gzip was asked for', async () => {
+    const asked: Headers[] = [];
+    const r = await call(answering(gzipSync(BODY), { 'content-encoding': 'gzip' }, asked));
+    expect(r.value.result).toBe('x'.repeat(4096));
+    expect(asked[0].get('accept-encoding')).toBe('gzip');
+    expect(asked[0].get('content-type')).toBe('application/json');
+  });
+
+  it('a body the fetch already decoded (a browser, Nym, Node) is not decoded again', async () => {
+    const res = await gzipFetch(answering(BODY, { 'content-encoding': 'gzip' }))('http://x', { method: 'POST' });
+    expect(await res.text()).toBe(BODY);
+    expect(res.headers.get('content-encoding')).toBeNull();
+  });
+
+  it('a body with no content-encoding is passed through untouched', async () => {
+    const plain = new Response(BODY, { status: 200 });
+    expect(await gzipFetch((async () => plain) as typeof fetch)('http://x')).toBe(plain);
+    expect(await plain.text()).toBe(BODY);
+  });
+
+  it('a content-encoding other than gzip is passed through untouched, even over bytes that start 1f 8b', async () => {
+    const bytes = gzipSync(BODY);
+    const br = new Response(bytes, { status: 200, headers: { 'content-encoding': 'br' } });
+    const res = await gzipFetch((async () => br) as typeof fetch)('http://x');
+    expect(res).toBe(br);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array(bytes));
+  });
+
+  it("the caller's own accept-encoding is kept", async () => {
+    const asked: Headers[] = [];
+    await gzipFetch(answering(BODY, {}, asked))('http://x', { headers: { 'Accept-Encoding': 'identity' } });
+    expect(asked[0].get('accept-encoding')).toBe('identity');
+  });
+
+  it("without DecompressionStream, Node's zlib decodes it", async () => {
+    vi.stubGlobal('DecompressionStream', undefined);
+    try {
+      const res = await gzipFetch(answering(gzipSync(BODY), { 'content-encoding': 'gzip' }))('http://x');
+      expect(await res.text()).toBe(BODY);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a client with its own fetch asks for gzip on every request and verifies the gzipped proofs', async () => {
+    const asked: string[] = [];
+    // tor-js: sends what it is asked to, and hands back a gzipped body undecoded.
+    const torLike = (async (url: string, init?: RequestInit) => {
+      const ae = new Headers(init?.headers).get('accept-encoding') ?? '';
+      asked.push(ae);
+      const res = await fetch(url, init);
+      const text = await res.text();
+      return ae.includes('gzip')
+        ? new Response(gzipSync(text), { status: res.status, headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' } })
+        : new Response(text, { status: res.status, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    h = await harness({ chainId: 8453, options: { fetch: torLike } });
+    headAt(h.world, 8453, blockOf('base-56049971.json'));
+    const block = (await h.client.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })) as { hash: string };
+    expect(block.hash).toBe(blockOf('base-56049971.json').hash);
+    expect(h.events.at(-1)).toMatchObject({ method: 'eth_getBlockByNumber', status: 'verified' });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((x) => x === 'gzip')).toBe(true);
   });
 });

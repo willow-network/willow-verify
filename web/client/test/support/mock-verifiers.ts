@@ -329,7 +329,7 @@ export class MockAnchor implements Anchor {
     if (m.path === 'checkpoint') return out({ ok: true, level: m.level, path: 'checkpoint', covers: 'roots', headerHash: m.hash, rootsMatch: m.hash === hash.toLowerCase(), checkpoint: 10_000, l1Block: 1 });
     const o: any = { ok: true, level: m.level, path: m.path, hash: m.hash, matches: m.hash === hash.toLowerCase() };
     if (chainId === 1) Object.assign(o, { headTime: m.time, head: m.path === 'head' ? number : number + 32, finalized: m.level === 'final' ? number : number - 64, signers: 500 });
-    else Object.assign(o, { anchorBlock: number, l1Block: 1, ...(m.path === 'sequencer' ? { anchorTime: m.time } : {}) });
+    else Object.assign(o, { anchorBlock: m.anchorBlock ?? number, l1Block: 1, ...(m.path === 'sequencer' ? { anchorTime: m.time } : {}) });
     return out(o);
   }
   saved(): string {

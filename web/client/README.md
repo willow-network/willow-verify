@@ -24,8 +24,8 @@ const willow = createVerifier({ chainId: 1, key });
 await willow.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }); // EIP-1193
 ```
 
-ESM and CommonJS; Node 18 and later, and evergreen browsers. The verifiers run off the main thread:
-worker threads in Node, Web Workers in browsers.
+ESM and CommonJS; Node 18 and later, evergreen browsers, and Cloudflare Workers (below). The verifiers
+run off the main thread: worker threads in Node, Web Workers in browsers.
 
 ## Public API
 
@@ -47,6 +47,7 @@ to 0, so a failed verification is never asked again. `new WillowProvider(options
 | `onVerification` | none | one event per response (below) |
 | `headMaxAgeMs` | Ethereum 12000, L2 2000 | how long the newest block counts before it is anchored again (Ethereum at the proposer level: until the next slot's block is due); the held head serves every request while its refresh runs, and the refresh starts ahead of time |
 | `ethereumHead` | `proposer` | Ethereum's newest block: `proposer` takes it signed by its slot's proposer as soon as Willow has it, where the route serves that (below); `committee` waits for the sync committee to sign it, a slot later |
+| `l2Tags` | `node` | `safe` and `finalized` on an OP Stack or Arbitrum chain: `node` leaves them the node's tags, which don't verify (`tag`); `claims` takes them from the chain's claims on Ethereum, verified (below) |
 | `maxHeadAgeSec` | 600 | how old the newest block Willow anchors may be |
 | `checkpoint` | the shipped one | the light client's start `{root, slot}` |
 | `checkpointUrl`, `beaconApis` | Willow's `checkpoint.json`; two beacon APIs in Node | a newer start once the shipped one is 29 days old: at least one beacon API confirms it and none disagrees (one that fails or has no header for that slot is skipped). A client reads `checkpoint.json` only for the one light client its chain is anchored by, and only once that light client's shipped start is old (below each start) |
@@ -57,9 +58,11 @@ to 0, so a failed verification is never asked again. `new WillowProvider(options
 | `worker` | true (false with `verifiers`) | verify off the main thread: worker threads in Node, Web Workers in browsers; the light client on a worker of its own |
 | `workers` | Node 2, browsers 1 | workers for the other verifiers, besides the light client's; each call goes to the least busy |
 | `batchWindowMs` | 0 | requests made in one turn of the event loop go out as one batch; a number: those within that many ms |
+| `fetch` | global fetch | every request goes through it (an anonymizing network's fetch, say); one passed in is asked for gzip, and a body it hands back still gzipped is decoded |
 | `longLogRanges` | `unproven` | `eth_getLogs` over more than 8 blocks: `unproven` returns the server's `eth_getLogs` at once, marked `unverifiable` (kind `logs-range`) in its event whatever `unverifiable` says; `proven` asks for Willow's log proof and waits up to `logsTimeoutMs` |
 | `verifiers` | the package's wasm builds | the verifier modules (below), injected (tests, other builds) |
 | `logsTimeoutMs` | 120000 | how long `eth_getLogs` waits for Willow to prove blocks |
+| `acceptQuote` | `false` | a log proof whose charge needs an accept (below): `false` passes Willow's refusal on with its quote; `true` accepts every one; a function `(quote) => boolean \| Promise<boolean>` is shown the quote and accepts when it returns true |
 | `anchorWaitMs` | 36000 | how long a request waits for the anchor of a block newer than the newest one anchored (below) |
 
 **What each method is verified by:**
@@ -78,6 +81,7 @@ to 0, so a failed verification is never asked again. `new WillowProvider(options
 | `debug_traceCall`, `trace_call` (Ethereum) | `willow_getTraceProof [method, params]`: a call proof's witness at the block the client resolved; the call run here as `eth_call` runs it, under the caller's overrides, traced by the same tracers |
 | `trace_filter` (Ethereum, Unichain) | `willow_getTraceProof` of `trace_block` per block (at most 16), filtered here, the range anchored from its newest block through parent hashes |
 | `eth_sendRawTransaction` | none: the hash is computed here from the bytes and must be the server's |
+| `willow_quoteLogsProof` | none: Willow's quote for a log proof over a range (below), a price and not chain data, returned as sent and marked `unverifiable` (kind `quote`) in its event whatever `unverifiable` says |
 | `eth_newFilter`, `eth_newBlockFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`, `eth_uninstallFilter` | served here over the verified methods; a block filter returns at most 2,000 blocks a poll (`BLOCK_FILTER_MAX`), oldest first, the next poll going on from there |
 | `eth_chainId`, `net_version`, `net_listening`, `net_peerCount`, `web3_clientVersion`, `eth_syncing`, `eth_accounts` | served here; one `eth_chainId` at start must name the configured chain |
 
@@ -89,6 +93,39 @@ newest finalized block, so it is served at any `minLevel`; a block only sealed c
 newest block the light client has seen signed, not the server's newest; `finalized` on Ethereum is
 the light client's finalized block; `safe` on Ethereum is refused, as the server refuses it. The
 pending nonce is the proven one, or one past this client's own last sent nonce, never a server's.
+
+**An L2's `safe` and `finalized`.** An L2 node's `safe` and `finalized` say how far its batches
+are on Ethereum, which no proof here covers, so by default (`l2Tags: "node"`) they are unverifiable
+(`tag`). With `l2Tags: "claims"` they come from the chain's claims on Ethereum, the levels its
+blocks are anchored at. `finalized` is the block of the newest claim valid on Ethereum: the OP
+Stack dispute game registry's anchor game, Arbitrum's latest confirmed assertion
+(`willow_getBlockAnchor ["final"]`, level `final`). `safe` is the block of the proposer's newest
+standing claim: its newest game or assertion (`["committed"]`, level `committed`). Both are
+verified as any block is, and the level is checked: a `finalized` anchored only `committed` fails
+(`anchor-head`). They run well behind the node's tags: `finalized` by the dispute window and then
+some (days), `safe` by the proposer's interval (an hour or more). A claim block is held for a
+minute before it is asked for again, and never moves back while held. That the claim is the
+newest is the server's choice; that the block is the claim's, at that level, is verified. They are
+served on Base, OP Mainnet, Unichain, Ink, Soneium, Zora, World Chain, Celo, X Layer, Arbitrum One,
+Robinhood Chain and their testnets. Elsewhere `l2Tags: "claims"` changes nothing: the tags stay the
+node's, unverifiable (`tag`). On those chains, with `unverifiable: "flag"` too, a claim that can't be
+anchored throws rather than take the node's tag, which means another block. The block must be the
+claim's own (`anchorBlock`): a block below it, reached through its history, fails (`anchor-head`).
+
+**Log proofs that need an accept.** A key whose plan is billed pays a flat price per block for a
+log proof, and Willow asks before it charges a range whose unpaid blocks cost more than $10 (on
+Ethereum, more than 500 blocks): `willow_getLogsProof` is refused with -32602, `data.status`
+`quote`, and the quote in `data.quote` (`LogsProofQuote`: blocks proven, being proven and fresh,
+the price, `amountMicros` charged, the GPU time and `estimatedSeconds`, `acceptRequired`). By
+default (`acceptQuote: false`) that refusal passes on to the app. `acceptQuote: true` sends
+`"acceptQuote": true` with every log proof request; a function is shown the quote and, when it
+returns true, the request goes again with it, the wait for the proof (`logsTimeoutMs`) starting
+then. An `eth_getLogs` filter with `acceptQuote: true` accepts for that request alone. Once
+accepted, the range's re-asks while its proof jobs run carry the accept too. To price a range
+first, ask `willow_quoteLogsProof` with the same filter: it queues and charges nothing. An accepted
+request an account can't pay is refused as Willow sends it: an HTTP 402 (an x402 payment request)
+is a `WillowRpcError` whose message carries Willow's reason ("payment required: ... this API key's
+balance is ...") and whose `data` is the 402's body.
 
 **The newest block.** The sync committee signs Ethereum block N only in slot N+1, and Willow's RPC
 serves state at its own node's newest block, a slot ahead of it. With `ethereumHead: "proposer"`
@@ -139,11 +176,11 @@ message.
 | `rejected` | -32098 | a proof failed in a verifier build without `fault` |
 | `anchor-rejected`, `anchor-malformed` | -32098 | the anchor's data failed verification |
 | `anchor-mismatch` | -32098 | Ethereum proves another hash for that block |
-| `anchor-head` | -32098 | `latest` or `finalized` anchored by the wrong path |
+| `anchor-head` | -32098 | `latest` or `finalized` anchored by the wrong path, or an L2 claim (`l2Tags: "claims"`) below its tag's level |
 | `batch` | -32098 | a batch response without, or with twice, an item asked for |
 | `tx-hash` | -32098 | the server's transaction hash is not the hash of the bytes |
 | `internal` | -32098 | a verifier failed to run (a trap): fail closed |
-| `tag` | -32099 | `safe` or `finalized` on an L2: the block verifies, the tag's meaning does not |
+| `tag` | -32099 | `safe` or `finalized` on an L2 under `l2Tags: "node"`: the block verifies, the tag's meaning does not |
 | `method` | -32099 | a value from a method with no proof (a call or overrides the verifier doesn't run, such as `movePrecompileToAddress`; `eth_call` on an L2 without call proofs; any method not above) |
 | `not-on-plan` | -32099 | the proof method is not served for this key or path (-32601) |
 | `logs-range`, `logs-timeout`, `logs-job-failed` | -32099 | `eth_getLogs` over more than 8 blocks: the server's logs under `longLogRanges: "unproven"` (always returned, marked `unverifiable`), or no log proof under `proven` |
@@ -162,6 +199,49 @@ unproven?, ms}`. `status` is `verified`, `local`, `absent`, `refused`, `unverifi
 `flag`) or `failed`. `unproven` lists the fields the proofs do not cover, left out of the response
 (for example Nitro's `gasUsedForL1`, a log proof's block and transaction hashes, and on Polygon PoS
 every `blockHash`: its checkpoints prove a block's transactions and receipts, not its hash).
+
+## Cloudflare Workers
+
+Workers compile no wasm at run time and import no module by URL, so the package's own modules don't
+load there (`no-verifier`). Import the wasm as modules (wrangler compiles `.wasm` imports when it
+bundles) and pass them with `compiledModules`; a Worker's bundle holds only the modules it imports:
+
+```ts
+import { compiledModules, createVerifier } from '@willow-network/rpc';
+import * as items from '@willow-network/rpc/wasm/items.js';
+import itemsWasm from '@willow-network/rpc/wasm/items_bg.wasm';
+import * as anchor from '@willow-network/rpc/wasm/anchor.js';
+import anchorWasm from '@willow-network/rpc/wasm/anchor_bg.wasm';
+
+const verifiers = compiledModules({ items: { glue: items, wasm: itemsWasm }, anchor: { glue: anchor, wasm: anchorWasm } });
+
+export default {
+  async fetch(request: Request, env: { WILLOW_KEY: string }) {
+    const willow = createVerifier({ chainId: 8453, key: env.WILLOW_KEY, verifiers });
+    try {
+      return Response.json(await willow.request({ method: 'eth_getBlockByNumber', params: ['latest', true] }));
+    } finally {
+      willow.close();
+    }
+  },
+};
+```
+
+- **Modules:** `anchor` always; `items` for blocks, transactions, receipts, fees and `eth_getLogs` over
+  up to 8 blocks; `logs` (`verifier.js`) and `openvm` for log proofs (`longLogRanges: "proven"`);
+  `state` for state, calls and traces. Gzipped, as Workers count a bundle: `anchor` 0.70 MB, `items`
+  0.31, `verifier` 0.29, `openvm` 0.32, `state` 1.86 (the free plan's limit is 3 MB).
+- **One client per request.** A client kept across a Worker's requests breaks: a promise of its still
+  pending when a request ends (its refresh of the newest block, for one) can never settle in a later
+  request, and every request that waits on it fails. A client kept in a Durable Object works across
+  the object's requests, and verifies its light client once.
+- **CPU** (measured on an Apple M2). A new client verifies its light client first: 70 to 180 ms,
+  whether it bootstraps or restores from `storage`. Then each block's anchor, 13 to 50 ms, and its
+  proofs: an Ethereum block of 190 to 360 transactions 70 to 165 ms in full, its receipts 95 to 170;
+  a Base or Arbitrum One block 2 to 12 ms, its receipts 1 to 18. That is over the free plan's 10 ms
+  per request.
+- **TypeScript:** the glue has no types of its own; `declare module '@willow-network/rpc/wasm/*';`
+  types it and the `.wasm` imports.
 
 ## Stellar
 
@@ -287,6 +367,12 @@ fixtures, and the real items module on the shipped transaction and receipt proof
 `test/lying.test.ts` is the lying server: a proxy that applies one mutation from a table
 (`test/support/mutations.ts`) to a response. It also runs against the live server:
 `WILLOW_LIVE_URL=https://api.willow.tech WILLOW_KEY=… WILLOW_VERIFY_DIST=…`.
+
+`test/quote.live.test.ts` asks the live server for a log proof's quote and its accept, with a
+billed key (nothing is verified and no proof is fetched): `WILLOW_QUOTE_KEY=…` (and
+`WILLOW_LIVE_URL`, default `https://api.willow.tech`). Its accept test runs only with
+`WILLOW_LIVE_ACCEPT=1`, for a key whose account can't pay the range's $10.24: Willow then refuses it
+for the balance and charges nothing.
 
 `test/stellar.test.ts` runs the Stellar client against a mock stellar-rpc over a made-up chain
 with a fake Stellar module (`test/support/stellar-world.ts`), lying server included.

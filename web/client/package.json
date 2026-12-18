@@ -1,6 +1,6 @@
 {
   "name": "@willow-network/rpc",
-  "version": "0.4.3",
+  "version": "0.4.6",
   "description": "A drop-in verifying JSON-RPC client for Willow's verifiable RPC: a viem transport and an ethers v6 provider that verify every response",
   "keywords": [
     "verifiable-rpc",
@@ -49,7 +49,8 @@
     "./stellar": {
       "import": "./dist/esm/stellar.js",
       "require": "./dist/cjs/stellar.js"
-    }
+    },
+    "./wasm/*": "./wasm/*"
   },
   "files": [
     "dist",

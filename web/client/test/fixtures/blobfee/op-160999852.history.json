@@ -1,0 +1,49 @@
+{
+ "chainId": 10,
+ "note": "OP: next block priced at 11",
+ "recorded": "2026-12-18T13:00:30.558Z",
+ "proof": "served by https://api.willow.tech/v1/rpc/10/public",
+ "request": {
+  "method": "willow_getFeeHistoryProof",
+  "params": [
+   "0x1",
+   "0x998a9ac",
+   []
+  ]
+ },
+ "result": {
+  "blockHash": "0xc0c8d301989565d25ae86b5b6b4acccaf42bbda4cb6c2005218092b803fd6849",
+  "blockNumber": "0x998a9ac",
+  "chainId": "0xa",
+  "formula": "willow-fee-v1",
+  "headers": [
+   "0xf9027aa0632aa7dbe7436feaed26c56553ce2730116b9764a6becaf5451d8ea8f30eefb6a01dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347944200000000000000000000000000000000000011a09658dd00e4f1ac877e9652ec1a025798e66e2c5c859ffa562a2481212cf08bf4a045ba54a5561e562878e2f999715d6d93f69228a2481b983480ec7188a2dcd985a0b4d355be15bb7e3405bd842358bbd56d7d4b1069d20dca50fda93de995bd95ccb90100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffffffffffffffffffffffff80840998a9ac8402625a00840235d4c5846b252d119101000000fa000000020000000000000000a0d1610b3124965701705acebd19285cf4f25623c5fe7847888798ce9dc0ea64fb8800000000000000008210c3a005853c1ab1cb0cf4712431f7b627e5bbcc1e7e922e3e0149394bc7d793a710428402386ec080a08d4111eaea5536ded8fb9c9f8f1b76e505be8a6a2f6901b903506404ebba45a7a0e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ]
+ },
+ "node": {
+  "endpoints": [
+   "https://optimism-rpc.publicnode.com",
+   "https://mainnet.optimism.io"
+  ],
+  "eth_feeHistory": {
+   "baseFeePerGas": [
+    "0x10c3",
+    "0x10d1"
+   ],
+   "gasUsedRatio": [
+    0.927057725
+   ],
+   "baseFeePerBlobGas": [
+    "0x1",
+    "0xb"
+   ],
+   "blobGasUsedRatio": [
+    0
+   ],
+   "oldestBlock": "0x998a9ac",
+   "reward": [
+    []
+   ]
+  }
+ }
+}

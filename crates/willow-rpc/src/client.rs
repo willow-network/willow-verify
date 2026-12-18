@@ -2774,19 +2774,23 @@ impl Client {
             }
             .into());
         }
+        // A proof may run past `to` to its window's end (the verifier keeps only the range's logs); its last block is anchored.
         let last = &v["report"]["lastProvenBlock"];
-        if to_number(&last["number"]) != Some(to) {
-            return Err(Error::verification(
-                "wrong-range",
-                format!(
-                    "the log proof ends at block {}, not {to}",
-                    last["number"].as_str().unwrap_or("?")
-                ),
-                call.m(),
-            )
-            .into());
-        }
-        self.anchor(call, to, last["hash"].as_str().unwrap_or(""), None)
+        let last_number = match to_number(&last["number"]) {
+            Some(n) if n >= to => n,
+            _ => {
+                return Err(Error::verification(
+                    "wrong-range",
+                    format!(
+                        "the log proof ends at block {}, before {to}",
+                        last["number"].as_str().unwrap_or("?")
+                    ),
+                    call.m(),
+                )
+                .into())
+            }
+        };
+        self.anchor(call, last_number, last["hash"].as_str().unwrap_or(""), None)
             .await?;
         call.leaves_list(&["[].blockHash".to_string(), "[].transactionHash".to_string()]);
         Ok(v["logs"].as_array().cloned().unwrap_or_default())

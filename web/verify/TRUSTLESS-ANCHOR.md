@@ -147,6 +147,12 @@ On `/v1/rpc/1/...` (and `public`):
 | `willow_getBlockAnchor ["latest"]` | the same for the light client's head (`head`), `blockNumber` naming it | about 5 KB |
 | `willow_getBlockAnchor ["finalized"]` | the same for the head's finalized block (`history`) | about 16 KB |
 
+On an OP Stack or Arbitrum chain's route, `willow_getBlockAnchor ["final"]` and `["committed"]`
+answer the block of the chain's newest claim valid on Ethereum (the dispute game registry's anchor
+game, the Rollup's latest confirmed assertion) and of its proposer's newest standing claim, in the
+shape of that block's own anchor, `blockNumber` naming it. The browser verifies the block and its
+level as for any block; that no newer claim stands is the server's choice.
+
 
 
 

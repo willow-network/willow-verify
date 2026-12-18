@@ -7,7 +7,7 @@
 
 
 
-use crate::derive::{BlobSchedule, GAS_PER_BLOB};
+use crate::derive::{fake_exponential, BlobSchedule, GAS_PER_BLOB, MAX_EXCESS_RATIO};
 use crate::fault::{check, reject, Fault, Tag};
 use crate::proof::{
     decode_header, parse_bytes, parse_qty, verify, Block, BlockProof, Subject, Verified,
@@ -57,6 +57,15 @@ const OP_CANYON: u64 = 1_704_992_401;
 const OP_HOLOCENE: u64 = 1_736_445_601;
 const INK_HOLOCENE: u64 = 1_742_396_400;
 const OP_JOVIAN: u64 = 1_764_691_201;
+
+const OP_KARST: u64 = 1_783_526_401;
+
+const BASE_AZUL: u64 = 1_779_991_200;
+
+
+const OP_BLOB_TARGET: u64 = 6;
+const OP_BLOB_MAX: u64 = 9;
+const OP_BLOB_FRACTION: u64 = 5_007_716;
 const OP_ELASTICITY: u64 = 6;
 const ETH_ELASTICITY: u64 = 2;
 const ETH_DENOMINATOR: u64 = 8;
@@ -68,6 +77,8 @@ pub struct OpStack {
     pub canyon_time: u64,
     pub holocene_time: u64,
     pub jovian_time: u64,
+
+    pub osaka_time: u64,
     pub elasticity: u64,
     pub denominator: u64,
     pub denominator_canyon: u64,
@@ -83,12 +94,13 @@ pub enum Rules {
 
 
 pub fn rules(chain_id: u64) -> Option<Rules> {
-    let op = |london_block, canyon_time, holocene_time, denominator| {
+    let op = |london_block, canyon_time, holocene_time, osaka_time, denominator| {
         Rules::OpStack(OpStack {
             london_block,
             canyon_time,
             holocene_time,
             jovian_time: OP_JOVIAN,
+            osaka_time,
             elasticity: OP_ELASTICITY,
             denominator,
             denominator_canyon: 250,
@@ -96,10 +108,10 @@ pub fn rules(chain_id: u64) -> Option<Rules> {
     };
     match chain_id {
         1 => Some(Rules::Ethereum),
-        10 => Some(op(105_235_063, OP_CANYON, OP_HOLOCENE, 50)),
-        8453 => Some(op(0, OP_CANYON, OP_HOLOCENE, 50)),
-        130 => Some(op(0, 0, OP_HOLOCENE, 50)),
-        57073 => Some(op(0, 0, INK_HOLOCENE, 250)),
+        10 => Some(op(105_235_063, OP_CANYON, OP_HOLOCENE, OP_KARST, 50)),
+        8453 => Some(op(0, OP_CANYON, OP_HOLOCENE, BASE_AZUL, 50)),
+        130 => Some(op(0, 0, OP_HOLOCENE, OP_KARST, 50)),
+        57073 => Some(op(0, 0, INK_HOLOCENE, OP_KARST, 250)),
         42161 | 4663 => Some(Rules::Nitro),
         _ => None,
     }
@@ -324,6 +336,54 @@ pub fn excess_blob_gas(
         }
     }
     Ok(total - target_gas)
+}
+
+
+
+pub fn next_blob_fee(chain_id: u64, h: &Header, blobs: &BlobSchedule) -> Result<Option<U256>> {
+    if h.excess_blob_gas.is_none() {
+        return Ok(None);
+    }
+    if let Rules::OpStack(op) = covered(chain_id)? {
+        return op_next_blob_fee(&op, h).map(Some);
+    }
+    let mut child = h.clone();
+    child.excess_blob_gas = Some(excess_blob_gas(chain_id, h, h.timestamp, blobs)?);
+    blob_base_fee(chain_id, &child, blobs)
+}
+
+
+
+
+fn op_next_blob_fee(op: &OpStack, h: &Header) -> Result<U256> {
+    let excess = h.excess_blob_gas.unwrap_or(0);
+    if excess != 0 {
+        bail!("an OP-stack block with excessBlobGas {excess}");
+    }
+    let used = h
+        .blob_gas_used
+        .ok_or_else(|| anyhow!("excessBlobGas without blobGasUsed"))?;
+    let target = OP_BLOB_TARGET * GAS_PER_BLOB;
+    let next = if used < target {
+        0
+    } else if h.timestamp >= op.osaka_time
+        && U256::from(BLOB_BASE_COST) * U256::from(h.base_fee_per_gas.unwrap_or(0))
+            > U256::from(GAS_PER_BLOB)
+    {
+
+        let share = u128::from(used) * u128::from(OP_BLOB_MAX - OP_BLOB_TARGET);
+        (share / u128::from(OP_BLOB_MAX)) as u64
+    } else {
+        used - target
+    };
+    if next / OP_BLOB_FRACTION > MAX_EXCESS_RATIO {
+        bail!("excess blob gas out of range");
+    }
+    Ok(fake_exponential(
+        U256::from(1u8),
+        U256::from(next),
+        U256::from(OP_BLOB_FRACTION),
+    ))
 }
 
 
@@ -764,7 +824,11 @@ pub fn verify_fees_with(
     }
     .tag(Fault::Transactions)?;
     let next = next_base_fee(chain_id, head).tag(Fault::Header)?;
-    let blob = blob_base_fee(chain_id, head, blobs).tag(Fault::Header)?;
+    let blob = match rules {
+        Rules::OpStack(_) => next_blob_fee(chain_id, head, blobs),
+        _ => blob_base_fee(chain_id, head, blobs),
+    }
+    .tag(Fault::Header)?;
     Ok(Fees {
         chain_id,
         block_number: head.number,
@@ -871,17 +935,11 @@ pub fn verify_fee_history_with(
             .tag(Fault::Header)?
             .unwrap_or_default(),
     );
-    let next_blob_fee = if last.excess_blob_gas.is_some() {
-        let excess = excess_blob_gas(chain_id, last, last.timestamp, blobs).tag(Fault::Header)?;
-        let mut child = last.clone();
-        child.excess_blob_gas = Some(excess);
-        blob_base_fee(chain_id, &child, blobs)
+    base_fee_per_blob_gas.push(
+        next_blob_fee(chain_id, last, blobs)
             .tag(Fault::Header)?
-            .unwrap_or_default()
-    } else {
-        U256::ZERO
-    };
-    base_fee_per_blob_gas.push(next_blob_fee);
+            .unwrap_or_default(),
+    );
 
     let percentiles = &req.reward_percentiles;
     let nitro = rules == Rules::Nitro;

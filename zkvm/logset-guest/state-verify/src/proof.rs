@@ -42,8 +42,10 @@ pub fn data(v: &Value) -> Result<Bytes, String> {
     let s = v.as_str().ok_or_else(|| format!("not hex data: {v}"))?;
     let digits = s
         .strip_prefix("0x")
+        .filter(|d| !d.starts_with("0x"))
         .ok_or_else(|| format!("not hex data: {s}"))?;
-    hex::decode(digits)
+    // const-hex (vectorized; most of a proof's bytes are hex): it takes a second "0x", refused above.
+    alloy_primitives::hex::decode(digits)
         .map(Bytes::from)
         .map_err(|_| format!("not hex data: {s}"))
 }
@@ -86,6 +88,21 @@ fn nodes(v: &Value) -> Result<Vec<Bytes>, String> {
         .collect()
 }
 
+/// `nodes` (a proof's list, from the root) without the copies of nodes laid inside their parent:
+/// a node whose encoding is under 32 bytes is never named by its hash but written into its parent,
+/// which the walk from the root reads it from. reth lists such a node again after its parent (a
+/// short leaf at the end of a deep storage trie's path: USDC's on Base); geth and
+/// `verify_proof` don't, and `verify_proof` refuses the list with it. The root is named by hash
+/// whatever its size, so it stays.
+fn hashed(nodes: Vec<Bytes>) -> Vec<Bytes> {
+    nodes
+        .into_iter()
+        .enumerate()
+        .filter(|(i, n)| *i == 0 || n.len() >= 32)
+        .map(|(_, n)| n)
+        .collect()
+}
+
 
 
 
@@ -115,7 +132,7 @@ pub fn check(
 
     let storage_root = hash(proof, "storageHash").map_err(bad)?;
     let code_hash = hash(proof, "codeHash").map_err(bad)?;
-    let account_proof = nodes(&proof["accountProof"]).map_err(bad)?;
+    let account_proof = hashed(nodes(&proof["accountProof"]).map_err(bad)?);
     let key = Nibbles::unpack(keccak256(address));
     let account = TrieAccount {
         nonce,
@@ -169,7 +186,7 @@ pub fn check(
             root,
             Nibbles::unpack(keccak256(want)),
             expected,
-            &nodes(&p["proof"]).map_err(bad)?,
+            &hashed(nodes(&p["proof"]).map_err(bad)?),
         )
         .map_err(|_| {
             Failure::new(

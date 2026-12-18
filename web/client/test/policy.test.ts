@@ -3,8 +3,10 @@
 // fails is always WillowVerificationError (-32098).
 import { afterEach, describe, expect, it } from 'vitest';
 import { UNVERIFIABLE, VERIFICATION_FAILED, WillowRpcError, WillowUnverifiableError, WillowVerificationError } from '../src/errors.js';
+import { createVerifier } from '../src/client.js';
 import { toQuantity } from '../src/hex.js';
 import { blockOf, harness, headAt, type Harness } from './support/setup.js';
+import { anchorSig } from './support/world.js';
 
 let h: Harness | null = null;
 afterEach(async () => {
@@ -42,6 +44,67 @@ describe('L2 "safe" and "finalized"', () => {
     const b: any = await h.client.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] });
     expect(b.hash).toBe(BASE.hash);
     expect(h.events.at(-1)).toMatchObject({ status: 'unverifiable', kind: 'tag', block: BASE, level: 'signed' });
+  });
+
+  it('with l2Tags claims, "finalized" is the newest final claim\'s block and "safe" the newest standing one\'s, verified', async () => {
+    h = await on(8453, 'throw', { l2Tags: 'claims' });
+    // The head (signed) is newer; the claims' blocks are the fixture's, at their levels.
+    headAt(h.world, 8453, { number: BASE.number + 40_000, hash: `0x${'ab'.repeat(32)}` });
+    const at = (level: 'final' | 'committed') => h!.world.anchorBody({ chainId: 8453, number: BASE.number, hash: BASE.hash, level, path: 'game', time: h!.world.nowSec - 86_400 * 5 });
+    h.world.realAnchors.set('8453:final', at('final'));
+    h.world.realAnchors.set('8453:committed', at('committed'));
+    const f: any = await h.client.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] });
+    expect(f.hash).toBe(BASE.hash);
+    expect(h.events.at(-1)).toMatchObject({ status: 'verified', block: BASE, level: 'final' });
+    const s: any = await h.client.request({ method: 'eth_getBlockByNumber', params: ['safe', false] });
+    expect(s.hash).toBe(BASE.hash);
+    const asked = h.world.log.flatMap((r) => r.items).filter((i) => i.method === 'willow_getBlockAnchor').map((i) => (i.params as unknown[])[0]);
+    expect(asked).toEqual(expect.arrayContaining(['final', 'committed']));
+    expect(asked).not.toContain('finalized');
+    // Held: asked again, no new anchor.
+    const before = asked.length;
+    await h.client.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] });
+    expect(h.world.log.flatMap((r) => r.items).filter((i) => i.method === 'willow_getBlockAnchor').length).toBe(before);
+  });
+
+  it('with l2Tags claims, a "final" anchored only committed fails; below minLevel or refused is unverifiable, also with flag', async () => {
+    h = await on(8453, 'flag', { l2Tags: 'claims' });
+    const body = (level: 'final' | 'committed') => h!.world.anchorBody({ chainId: 8453, number: BASE.number, hash: BASE.hash, level, path: 'game', time: h!.world.nowSec });
+    h.world.realAnchors.set('8453:final', body('committed'));
+    await expect(h.client.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] })).rejects.toMatchObject({ code: -32098, data: { kind: 'anchor-head' } });
+    // No claims here: the server's refusal, not its "safe".
+    h.world.standard.set(h.world.key(8453, 'eth_getBlockByNumber', ['safe', false]), { result: { number: toQuantity(BASE.number) } });
+    await expect(h.client.request({ method: 'eth_getBlockByNumber', params: ['safe', false] })).rejects.toMatchObject({ code: -32099, data: { kind: 'anchor-refused' } });
+    await h.close();
+    h = await on(8453, 'throw', { l2Tags: 'claims', minLevel: 'final' });
+    h.world.realAnchors.set('8453:committed', body('committed'));
+    await expect(h.client.request({ method: 'eth_getBlockByNumber', params: ['safe', false] })).rejects.toMatchObject({ code: -32099, data: { kind: 'anchor-level' } });
+  });
+
+  it('with l2Tags claims, a "final" whose claim is another block (a block below it, reached through its history) fails', async () => {
+    h = await on(8453, 'throw', { l2Tags: 'claims' });
+    const mock = { chainId: 8453, number: BASE.number, hash: BASE.hash, level: 'final', path: 'game', time: h.world.nowSec, anchorBlock: BASE.number + 6_000 };
+    h.world.realAnchors.set('8453:final', { blockNumber: toQuantity(BASE.number), mock, sig: anchorSig(mock) });
+    await expect(h.client.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] })).rejects.toMatchObject({ code: -32098, data: { kind: 'anchor-head' } });
+  });
+
+  it('with l2Tags claims, a chain without claims on Ethereum keeps the node\'s tags, unverifiable, and asks no claim', async () => {
+    h = await on(5000, 'throw', { l2Tags: 'claims' });
+    await expect(h.client.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] })).rejects.toMatchObject({ code: -32099, data: { kind: 'tag', detail: expect.stringContaining('OP Stack and Arbitrum') } });
+    const asked = h.world.log.flatMap((r) => r.items).filter((i) => i.method === 'willow_getBlockAnchor');
+    expect(asked).toEqual([]);
+    // With flag, the node's tag and the block's own anchor, no claim (no fixture has chain 5000's block, so the call fails after).
+    await h.close();
+    h = await on(5000, 'flag', { l2Tags: 'claims' });
+    h.world.standard.set(h.world.key(5000, 'eth_getBlockByNumber', ['finalized', false]), { result: { number: toQuantity(BASE.number) } });
+    await h.client.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] }).catch(() => undefined);
+    const items = h.world.log.flatMap((r) => r.items);
+    expect(items.filter((i) => i.method === 'eth_getBlockByNumber').map((i) => i.params)).toContainEqual(['finalized', false]);
+    expect(items.filter((i) => i.method === 'willow_getBlockAnchor').map((i) => i.params)).toEqual([[toQuantity(BASE.number)]]);
+  });
+
+  it('l2Tags is node or claims', () => {
+    expect(() => createVerifier({ chainId: 8453, l2Tags: 'final' as never })).toThrow('l2Tags is node or claims');
   });
 
   it('Ethereum "safe" is refused, as the server refuses it', async () => {

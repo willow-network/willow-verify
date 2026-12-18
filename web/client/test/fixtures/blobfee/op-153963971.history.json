@@ -1,0 +1,49 @@
+{
+ "chainId": 10,
+ "note": "OP: 318 s after Karst, EIP-7918 (1)",
+ "recorded": "2026-12-18T13:00:30.558Z",
+ "proof": "one header, built from https://mainnet.optimism.io's eth_getBlockByNumber (keccak = the block hash)",
+ "timestamp": 1783526719,
+ "blobGasUsed": "0x594b60",
+ "request": {
+  "method": "willow_getFeeHistoryProof",
+  "params": [
+   "0x1",
+   "0x92d4dc3",
+   []
+  ]
+ },
+ "result": {
+  "blockHash": "0xde6d3a04ccf1c1e53539d29df9a8ebc64417010f4c6c649560ab70dd254800d5",
+  "blockNumber": "0x92d4dc3",
+  "chainId": "0xa",
+  "formula": "willow-fee-v1",
+  "headers": [
+   "0xf90278a030d5ed68dfd10fed5cad6b2893a5eff2b0541cba952ec20e172344ced736a5b5a01dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347944200000000000000000000000000000000000011a0fc90162ff8f26ee8efe294dba6e536b5e838644ecdf6f155364bc3d60ff66812a0acf1937931fda0d72a029ffef331faa3f4b29dce15957ca64204f2bee34f01f3a019a8e3265b34f961a163ced3fba52db00b6ac7540097c602b2fb6f0a9cb7dc8ab90100cf7ff3137cbdf3cd8e0ef5e2d983be447f9df6390f4a1b4bcb04d9dc892cf8dd26b3dc6bce1f9d52833450f775ee3721f26e6a5fcea97b739def657a29366bcb5f9ccb41ec62410a63ecb7f91ebbbb71169779288cc5e8371ff5a6e232aa64931b8a214a914dd0f6774b3b66027166741be78600395cf5231bed9f33e488552ea0b8f8677c06e5f438aa1e21941204e10ea9191c527f859c5deda55b478453b1376c68468caa1f0c22ed4ff3ad945e909bfc573e1d2ea93f31e378a03601daaf870a99c66aea8f3fc66f7edfeaa6ca463ab6e115fe78aaefda46a43dc75bab8cad19698be0bef7e2f2f2ef2adc1805abd7e0ec8626572bbfd3ee1f45fb63a2168084092d4dc38402625a0083e30730846a4e753f9101000000fa000000020000000000000000a070160c8df7966f0f72cd1401549f85b84fc9de7382752c16cb160dc2ed3f841888000000000000000082010ba0b4fa0ef9cdf5b691297c065e9ecd90974e88cb1669b5f6f189998a2eeda8b3b483594b6080a0e6d09df974f7c4a12639861fc4fb43bc42d0836e903f2bf699c99fe4f7dded06a0e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ]
+ },
+ "node": {
+  "endpoints": [
+   "https://mainnet.optimism.io",
+   "https://optimism.drpc.org"
+  ],
+  "eth_feeHistory": {
+   "baseFeePerBlobGas": [
+    "0x1",
+    "0x1"
+   ],
+   "baseFeePerGas": [
+    "0x10b",
+    "0x10b"
+   ],
+   "blobGasUsedRatio": [
+    4.960801866319445
+   ],
+   "gasUsedRatio": [
+    0.3719628
+   ],
+   "oldestBlock": "0x92d4dc3",
+   "reward": []
+  }
+ }
+}

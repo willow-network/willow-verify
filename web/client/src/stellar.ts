@@ -9,7 +9,7 @@
  * Stellar's header does not commit to, which is never returned as verified.
  */
 import { WillowRpcError, WillowUnverifiableError, WillowVerificationError } from './errors.js';
-import { Batcher, type JsonRpcParams } from './http.js';
+import { Batcher, gzipFetch, type JsonRpcParams } from './http.js';
 import { Lru } from './lru.js';
 import type {
   Failure,
@@ -70,6 +70,7 @@ export interface StellarOptions {
   maxScanLedgers?: number;
   /** The verifier modules; default the package's own wasm builds (`wasm/stellar.js`). */
   verifiers?: VerifierModules;
+  /** Every request goes through it; default the global fetch. One passed in is asked for gzip, and a body it returns still gzipped is decoded. */
   fetch?: typeof fetch;
   /** Requests within this many ms go out as one batch; default 5. */
   batchWindowMs?: number;
@@ -281,7 +282,7 @@ class StellarClient implements StellarRpc {
     if (o.maxScanLedgers !== undefined && (!Number.isSafeInteger(o.maxScanLedgers) || o.maxScanLedgers < 1)) throw new Error('maxScanLedgers is a positive integer');
     this.flagMode = o.unverifiable === 'flag';
     this.url = o.url ?? `${ORIGIN}/v1/rpc/stellar/${encodeURIComponent(o.key ?? 'public')}`;
-    const fetchImpl = o.fetch ?? globalThis.fetch.bind(globalThis);
+    const fetchImpl = o.fetch ? gzipFetch(o.fetch) : globalThis.fetch.bind(globalThis);
     this.batcher = new Batcher({ fetch: fetchImpl, windowMs: o.batchWindowMs ?? 5 });
     this.anchorWaitMs = o.anchorWaitMs ?? (this.flagMode ? 0 : 420_000);
     this.waitMs = o.waitMs ?? 15_000;

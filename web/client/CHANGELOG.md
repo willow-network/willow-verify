@@ -1,5 +1,71 @@
 # Changes
 
+## 0.4.6
+
+- **The OP Stack's next blob fee.** OP Stack headers keep `excessBlobGas` at 0, so 0.4.5 gave the
+  next block's blob base fee as 1 on every OP Stack chain: the last `baseFeePerBlobGas` of
+  `eth_feeHistory`, and `eth_blobBaseFee`, which on the OP Stack is that next block's price. Since
+  Jovian, `blobGasUsed` holds the block's DA footprint, and OP Stack nodes price the next block's
+  blobs from it with Prague's blob parameters (target 6, max 9, update fraction 5,007,716):
+  EIP-4844's excess before the chain's Osaka fork (Karst on OP Mainnet, Unichain and Ink; Azul on
+  Base), EIP-7918's from it. The `items` module now does the same, so the fees it verifies equal the
+  nodes'. On OP Mainnet the next block's price is over 1 whenever a block's footprint is over about
+  10.4M blob gas (2 to 11 wei in the blocks checked). Ethereum's is unchanged. Only `wasm/items*`
+  changed; the other modules are 0.4.5's.
+
+## 0.4.5
+
+- **Log proofs that need an accept.** A billed key's log proof whose unpaid blocks cost more than
+  $10 (on Ethereum, more than 500 blocks) is refused by Willow with its quote until the request
+  carries `"acceptQuote": true`, and 0.4.4 never sent it, so such a range could not be proven
+  through the client. The new `acceptQuote` option is `false` (the refusal passes on, -32602 with
+  `data.status` `quote` and `data.quote`, as before), `true` (every log proof request accepts), or a
+  function shown the quote that accepts by returning true; an `eth_getLogs` filter with
+  `acceptQuote: true` accepts for that request alone. Once accepted, the re-asks while the range's
+  proof jobs run carry the accept too.
+- **`willow_quoteLogsProof`** returns Willow's quote for a range (`LogsProofQuote`: blocks proven,
+  being proven and fresh, price, amount, GPU time, estimated wait), marked `unverifiable` (kind
+  `quote`) in its event: a price, not chain data. 0.4.4 raised it as unverifiable (`method`) unless
+  `unverifiable` was `flag`.
+- **HTTP 402.** A request Willow refuses with an x402 payment request (an accepted log proof an
+  account can't pay) carries Willow's reason in the error's message ("... responded HTTP 402:
+  payment required: ... this API key's balance is $2.00") and the 402's body as its `data`; 0.4.4
+  said only "responded HTTP 402". A request sent on its own (a log proof's parts) that got an HTTP
+  error with a JSON body other than a JSON-RPC answer failed as a verification failure (`batch`,
+  -32098); it is now that HTTP error (-32603), as in a batch.
+- **Starting point:** ships Ethereum's checkpoint at slot 15,851,520 (2026-12-12, the same
+  bootstrap at two beacon APIs). 0.4.4's (slot 15,769,600) is too old for its verifier from
+  2026-12-29; a client then reads Willow's `checkpoint.json` for a newer one.
+
+## 0.4.4
+
+- **An L2's `safe` and `finalized`, verified (opt-in).** `l2Tags: "claims"` takes `finalized` on an
+  OP Stack or Arbitrum chain as the block of its newest claim valid on Ethereum (the dispute game
+  registry's anchor game, the Rollup's latest confirmed assertion; level `final`) and `safe` as
+  that of its proposer's newest standing claim (level `committed`), both verified, from
+  `willow_getBlockAnchor ["final"]` and `["committed"]` (README, "An L2's `safe` and
+  `finalized`"). They run behind the node's tags: days for `finalized`, an hour or more for `safe`.
+  The default, `l2Tags: "node"`, is unchanged: the tags are unverifiable (`tag`), as they stay on
+  chains without claims on Ethereum (BNB, Berachain, Polygon PoS, Mantle) under `"claims"`. A
+  server without these answers refuses them (`anchor-refused`).
+- **Cloudflare Workers.** Workers compile no wasm at run time, so the package's own modules can't load
+  there. `compiledModules` takes modules the platform compiled ahead (`import wasm from
+  '@willow-network/rpc/wasm/items_bg.wasm'`), and `package.json` now exports `./wasm/*` so they can be
+  imported by name (README, "Cloudflare Workers"). Where the package's modules can't be located, a
+  request is now unverifiable (`no-verifier`, -32099); in Workers 0.4.3 failed it as `internal`
+  (-32098, "Invalid URL string."), as if Willow's response had failed verification.
+- **Log proofs that run past `toBlock`.** Willow proves logs in windows (on Base, 128 blocks), and a
+  log proof may end at its window's last block, past the range asked for; the log verifier keeps only
+  the range's logs and links every block to the last. 0.4.3 failed such a proof as `wrong-range`
+  (-32098). The client now anchors the proof's last block, as the verify page does, and fails only a
+  proof that ends before `toBlock`.
+- **A `fetch` passed in asks for gzip.** An anonymizing network's fetch (tor-js, Nym) sends no
+  `Accept-Encoding` of its own, so Willow's proofs came back uncompressed, 3 to 4 times larger (a block
+  proof: 138,933 bytes against 34,040 gzipped). The client now asks for gzip through such a fetch, and
+  decodes a body that comes back still gzipped (`content-encoding: gzip`, first bytes `1f 8b`, as
+  tor-js returns it); a body the fetch already decoded passes as it came. The platform's own fetch is
+  left as it was: a browser sets the header itself, and Node's asks for `br` too.
+
 ## 0.4.3
 
 - **Log proofs from Lagoon need 0.4.3.** With OP's Lagoon upgrade, Willow's log proofs move to the

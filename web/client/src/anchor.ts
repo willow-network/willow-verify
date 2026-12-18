@@ -65,6 +65,12 @@ const BNB_SIGNED_SECS = 600;
 const keyOf = (lc?: LightClientName) => (lc ? `${LIGHT_CLIENT_KEY}:${lc}` : LIGHT_CLIENT_KEY);
 /** Chains anchored on their own sync committee (anchor paths head/history), Ethereum and Sepolia: a signed head, a finalized block. */
 export const L1_CHAINS = new Set([1, SEPOLIA]);
+/** A held head: the newest block, Ethereum's finalized one, or an L2's newest final or standing claim's (l2Tags `claims`). */
+export type HeadKind = 'latest' | 'finalized' | 'safe';
+/** The chains with claims on Ethereum Willow serves (`["final"]`, `["committed"]`): the OP Stack chains settled by dispute games, and the Arbitrum chains (anchor-verify `OP_CHAINS`, `NITRO_CHAINS`). */
+export const CLAIM_CHAINS = new Set([8453, 10, 130, 57073, 1868, 7777777, 480, 42220, 196, 11155420, 84532, 1301, 763373, 42161, 4663, 421614, 46630]);
+/** Whether a head of `chainId` is an L2's claim level, asked for as `["final"]` or `["committed"]`. */
+const claimed = (chainId: number, which: HeadKind): boolean => which !== 'latest' && CLAIM_CHAINS.has(chainId);
 /** Chains whose newest block is final, not signed (BNB's `latest` is its newest finalized block). */
 const LATEST_IS_FINAL = new Set([56, 80094]);
 /** Catch-up rounds per anchor, as the page's confirmOnEthereum. */
@@ -81,6 +87,8 @@ const PROPOSER_LEAD_MS = 1_000;
 const DUE_RECHECK_MS = 250;
 /** After a server sent no proposer anchor (or one that can't be checked here), how long the light client's head is used instead. */
 const PROPOSER_OFF_MS = 60_000;
+/** How long an L2's newest claimed block (`finalized`, `safe` with l2Tags `claims`) is held before it is asked for again. */
+const CLAIM_RECHECK_MS = 60_000;
 /** A refused anchor (a route's own refusal, such as a forwarder full for a moment) is asked again once, this much later. */
 const REFUSED_RETRY_MS = 150;
 
@@ -329,23 +337,27 @@ export class Anchors {
 
   /**
    * When held head `h` is due for a newer one: on a route that serves Ethereum's newest block by
-   * its proposer, as the next slot's block arrives; otherwise `headMaxAgeMs` after it was fetched.
+   * its proposer, as the next slot's block arrives; an L2's claim, a minute after it was fetched;
+   * otherwise `headMaxAgeMs` after it was fetched.
    */
-  private due(chainId: number, which: 'latest' | 'finalized', h: { value: Anchored; at: number }): number {
+  private due(chainId: number, which: HeadKind, h: { value: Anchored; at: number }): number {
+    if (claimed(chainId, which)) return h.at + CLAIM_RECHECK_MS;
     const timed = which === 'latest' && this.proposerOn(chainId) && this.o.nowMs() - this.proposerSeenAt < PROPOSER_OFF_MS && h.value.time !== undefined;
     return timed ? h.value.time! * 1000 + NEXT_BLOCK_MS : h.at + this.o.headMaxAgeMs(chainId);
   }
 
   /**
-   * The newest block (`latest`), or on Ethereum the finalized one, anchored at `minLevel` or above.
+   * The newest block (`latest`), or on Ethereum the finalized one, anchored at `minLevel` or above;
+   * on an L2, `finalized` and `safe` are the blocks of its newest final and standing claims on
+   * Ethereum (`["final"]`, `["committed"]`), asked for only with l2Tags `claims`.
    * A held head that still counts serves every request while its refresh runs: the refresh starts
    * ahead of the head's due time, from a request, and a request waits for one only when a newer
    * block is due and no check for it is under way or just done.
    */
-  head(chainId: number, which: 'latest' | 'finalized', method?: string): Promise<Anchored> {
+  head(chainId: number, which: HeadKind, method?: string): Promise<Anchored> {
     // Ethereum's (and Sepolia's) newest block at "final" is its finalized one; an L2 has no tag
     // for a newer block above "signed".
-    const tag = which === 'latest' && L1_CHAINS.has(chainId) && this.o.minLevel !== 'signed' ? 'finalized' : which;
+    const tag = claimed(chainId, which) ? (which === 'finalized' ? 'final' : 'committed') : which === 'latest' && L1_CHAINS.has(chainId) && this.o.minLevel !== 'signed' ? 'finalized' : which;
     if (which === 'latest' && !L1_CHAINS.has(chainId) && !LATEST_IS_FINAL.has(chainId) && this.o.minLevel !== 'signed') {
       return Promise.reject(new WillowUnverifiableError('anchor-level', `chain ${chainId} has no newest block anchored at ${this.o.minLevel}; name a block`, method));
     }
@@ -354,7 +366,7 @@ export class Anchors {
     const now = this.o.nowMs();
     if (h && h.value.expires > now) {
       const due = this.due(chainId, which, h);
-      const lead = due === h.at + this.o.headMaxAgeMs(chainId) ? this.o.headMaxAgeMs(chainId) / 2 : PROPOSER_LEAD_MS;
+      const lead = claimed(chainId, which) ? CLAIM_RECHECK_MS / 2 : due === h.at + this.o.headMaxAgeMs(chainId) ? this.o.headMaxAgeMs(chainId) / 2 : PROPOSER_LEAD_MS;
       if (now < due) {
         if (now >= due - lead) void this.refreshHead(chainId, which, tag, method, true);
         return Promise.resolve(h.value);
@@ -370,7 +382,7 @@ export class Anchors {
   }
 
   /** One refresh of a head at a time; a background one starts only past the recheck interval, and its failure is dropped. */
-  private refreshHead(chainId: number, which: 'latest' | 'finalized', tag: string, method: string | undefined, background: boolean): Promise<Anchored> {
+  private refreshHead(chainId: number, which: HeadKind, tag: string, method: string | undefined, background: boolean): Promise<Anchored> {
     const key = `${chainId}:${which}`;
     const running = this.inflight.get(key);
     if (running) return running;
@@ -386,7 +398,7 @@ export class Anchors {
    * A refusal of the newest block's anchor is no verdict: the held head while it is young
    * (three times `headMaxAgeMs`), else one more ask.
    */
-  private async fetchHeadPatiently(chainId: number, which: 'latest' | 'finalized', tag: string, method?: string): Promise<Anchored> {
+  private async fetchHeadPatiently(chainId: number, which: HeadKind, tag: string, method?: string): Promise<Anchored> {
     try {
       return await this.fetchHead(chainId, which, tag, method);
     } catch (e) {
@@ -417,7 +429,7 @@ export class Anchors {
     this.proposerOffUntil = this.o.nowMs() + PROPOSER_OFF_MS;
   }
 
-  private async fetchHead(chainId: number, which: 'latest' | 'finalized', tag: string, method?: string): Promise<Anchored> {
+  private async fetchHead(chainId: number, which: HeadKind, tag: string, method?: string): Promise<Anchored> {
     const proposer = tag === 'latest' && this.proposerOn(chainId);
     try {
       return await this.fetchHeadAs(chainId, which, tag, method, proposer);
@@ -429,7 +441,7 @@ export class Anchors {
     }
   }
 
-  private async fetchHeadAs(chainId: number, which: 'latest' | 'finalized', tag: string, method: string | undefined, proposer: boolean): Promise<Anchored> {
+  private async fetchHeadAs(chainId: number, which: HeadKind, tag: string, method: string | undefined, proposer: boolean): Promise<Anchored> {
     const reply = await this.body(chainId, tag, method, proposer);
     if (reply.value.error) {
       const e = this.refused(reply, `willow_getBlockAnchor ["${tag}"]`, method);
@@ -456,17 +468,27 @@ export class Anchors {
         throw new WillowVerificationError('anchor-head', `"finalized" named block ${n}, but the light client's finalized block is ${String(r.finalized)}`, method);
       }
       time = r.headTime;
+    } else if (claimed(chainId, which)) {
+      // A claim's block is as old as the claim (days for a final one): its level, not its age, is checked.
+      const want: Level = tag === 'final' ? 'final' : 'committed';
+      if (!atLeast(r.level, want)) throw new WillowVerificationError('anchor-head', `"${tag}" named block ${n}, anchored ${r.level}`, method);
+      // The claim's own block, not one below it reached through its history.
+      if (r.anchorBlock !== n) throw new WillowVerificationError('anchor-head', `"${tag}" named block ${n}, but its claim is block ${String(r.anchorBlock)}`, method);
     } else {
       // An L2's newest block is the newest its sequencer signed, aged by its own timestamp;
       // BNB's and Berachain's are their newest finalized blocks, aged the same way.
       time = r.path === 'sequencer' || r.path === 'parlia' || r.path === 'cometbft' ? r.anchorTime : undefined;
     }
-    if (time === undefined) throw new WillowUnverifiableError('anchor-stale-head', `the anchor for "${tag}" on chain ${chainId} gives no time to bound its age`, method);
-    const age = this.nowSec() - time;
-    if (age > this.o.maxHeadAgeSec) throw new WillowUnverifiableError('anchor-stale-head', `the newest block Willow anchored on chain ${chainId} is ${age} s old`, method);
+    if (!claimed(chainId, which)) {
+      if (time === undefined) throw new WillowUnverifiableError('anchor-stale-head', `the anchor for "${tag}" on chain ${chainId} gives no time to bound its age`, method);
+      const age = this.nowSec() - time;
+      if (age > this.o.maxHeadAgeSec) throw new WillowUnverifiableError('anchor-stale-head', `the newest block Willow anchored on chain ${chainId} is ${age} s old`, method);
+    }
     if (!atLeast(r.level, this.o.minLevel)) throw new WillowUnverifiableError('anchor-level', `the newest block is ${r.level}, below ${this.o.minLevel}`, method);
-    const value: Anchored = { chainId, number: n, hash: String(r.hash).toLowerCase(), level: r.level, path: r.path, time, expires: this.expiry(chainId, r) };
+    let value: Anchored = { chainId, number: n, hash: String(r.hash).toLowerCase(), level: r.level, path: r.path, time, expires: this.expiry(chainId, r) };
     this.keep(value);
+    // A standing claim's block is held as the head until it is asked for again.
+    if (claimed(chainId, which) && r.level !== 'final') value = { ...value, expires: this.o.nowMs() + CLAIM_RECHECK_MS };
     const now = this.o.nowMs();
     if (r.path === 'proposer') this.proposerSeenAt = now;
     // The newest block never moves back (a route's signed head behind the proposer level).

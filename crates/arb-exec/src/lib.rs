@@ -180,6 +180,12 @@ pub fn estimate_run<DB: revm::Database>(
     exec::execute(db, block, call, overrides, overridden, Some(gas))
 }
 
+/// Nitro's reason for revert `data` that is one of ArbOS's errors (`error Name(args)`), as a
+/// revert's message gives it after `execution reverted: `; none for any other data.
+pub fn arbos_error(data: &[u8]) -> Option<String> {
+    precompiles::render_error(data)
+}
+
 
 pub fn estimate_posting_gas<DB: revm::Database>(
     db: &mut DB,

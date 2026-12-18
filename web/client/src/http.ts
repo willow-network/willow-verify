@@ -1,4 +1,5 @@
 import { WillowRpcError, WillowVerificationError } from './errors.js';
+import { importModule } from './platform.js';
 
 /** The most items in one JSON-RPC batch (the server's `MAX_BATCH`, rpc.rs). */
 export const MAX_BATCH = 100;
@@ -132,15 +133,16 @@ export class Batcher {
     const { text, status } = await this.post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
     this.sent.push({ url, items: 1, bytes: text.length });
     let value: any;
+    let json = true;
     try {
       value = JSON.parse(text);
     } catch {
-      throw status < 200 || status >= 300
-        ? new WillowRpcError(-32603, `${hostOf(url)} responded HTTP ${status}`)
-        : new WillowVerificationError('batch', `the response to ${method} is not JSON`, method);
+      json = false;
     }
     if (!value || typeof value !== 'object' || Array.isArray(value) || (value.result === undefined && (typeof value.error !== 'object' || value.error === null))) {
-      throw new WillowVerificationError('batch', `the response to ${method} has neither a result nor an error`, method);
+      // No JSON-RPC answer: an HTTP error is the status's (an x402 body's reason too), not a failed verification.
+      if (status < 200 || status >= 300) throw httpError(url, status, text);
+      throw new WillowVerificationError('batch', json ? `the response to ${method} has neither a result nor an error` : `the response to ${method} is not JSON`, method);
     }
     return { text, value };
   }
@@ -174,7 +176,7 @@ export class Batcher {
       if (v && typeof v === 'object' && v.error && typeof v.error === 'object') {
         return failAll(new WillowRpcError(Number(v.error.code) || -32603, String(v.error.message ?? ''), v.error.data));
       }
-      if (status < 200 || status >= 300) return failAll(new WillowRpcError(-32603, `${hostOf(url)} responded HTTP ${status}`));
+      if (status < 200 || status >= 300) return failAll(httpError(url, status, text));
       return failAll(new WillowVerificationError('batch', `the response to a batch of ${batch.length} is not a JSON-RPC batch`));
     }
     const byId = new Map<number, Reply>();
@@ -226,6 +228,55 @@ export class Batcher {
       return { text: await res.text(), status: res.status };
     }
   }
+}
+
+/**
+ * A fetch passed in (an anonymizing network's, say) that asks for gzip, which such a fetch may not. A body
+ * still gzipped (`content-encoding: gzip`, first bytes 1f 8b) is decoded here; one already decoded passes as it came.
+ */
+export function gzipFetch(f: typeof fetch): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    // A plain object: a fetch behind postMessage (a worker's, an iframe's) cannot clone a Headers.
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers).forEach((v, k) => (headers[k] = v));
+    headers['accept-encoding'] ??= 'gzip';
+    const res = await f(input, { ...init, headers });
+    const enc = (res.headers?.get('content-encoding') ?? '').trim().toLowerCase();
+    if ((enc !== 'gzip' && enc !== 'x-gzip') || !res.body) return res;
+    const body = new Uint8Array(await res.arrayBuffer());
+    const out = new Headers(res.headers);
+    out.delete('content-encoding');
+    out.delete('content-length');
+    const decoded = body.length >= 2 && body[0] === 0x1f && body[1] === 0x8b ? await gunzip(body) : body;
+    return new Response(decoded, { status: res.status, statusText: res.statusText, headers: out });
+  }) as typeof fetch;
+}
+
+/** gzip's decoding: DecompressionStream (browsers, Node 18+), else Node's zlib. */
+async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+  if (typeof DecompressionStream === 'function') {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  }
+  const { gunzipSync } = await importModule('node:zlib');
+  return new Uint8Array(gunzipSync(bytes));
+}
+
+/**
+ * A response that is no JSON-RPC answer, by its HTTP status. An HTTP 402 is an x402 payment
+ * request: its `error` (Willow's reason, such as a log proof's charge over the key's balance) joins
+ * the message, and its body is the error's `data`.
+ */
+function httpError(url: string, status: number, text: string): WillowRpcError {
+  if (status === 402) {
+    let v: any = null;
+    try {
+      v = JSON.parse(text);
+    } catch {}
+    if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.error === 'string') {
+      return new WillowRpcError(-32603, `${hostOf(url)} responded HTTP 402: ${v.error}`, v);
+    }
+  }
+  return new WillowRpcError(-32603, `${hostOf(url)} responded HTTP ${status}`);
 }
 
 export function hostOf(url: string): string {

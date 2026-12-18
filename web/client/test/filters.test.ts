@@ -115,6 +115,27 @@ describe('eth_getLogs over more than 8 blocks', () => {
     expect(h.events.at(-1)).toMatchObject({ status: 'verified', block: { number: 130, hash: s.at(130).hash }, unproven: ['[].blockHash', '[].transactionHash'] });
   });
 
+  it("a proof that ends past toBlock (at its window's last block) verifies, and that last block is the one anchored", async () => {
+    const s = await synthetic(130, { longLogRanges: 'proven' });
+    h = s.x;
+    s.headTo(130);
+    const filter = { fromBlock: toQuantity(110), toBlock: toQuantity(120), address: EMITTER };
+    const result = { fromBlock: filter.fromBlock, toBlock: filter.toBlock, parts: [{ type: 'segment', proof: 'l1/110-130' }] };
+    const logs = [{ address: EMITTER, topics: [TOPIC], data: '0x', blockNumber: toQuantity(111), transactionIndex: '0x0', logIndex: '0x0' }];
+    const proof = `0x${'ab'.repeat(64)}`;
+    const report = (last: number, hash: string) => ({ report: { fromBlock: filter.fromBlock, toBlock: filter.toBlock, logs: 1, lastProvenBlock: { number: toQuantity(last), hash } }, logs });
+    (s.w as any).logs = new Map([[`8453|${JSON.stringify(filter)}`, { proofs: { 'l1/110-130': proof }, result, verified: report(130, s.at(130).hash) }]]);
+    s.w.intercept = (_c, m) => (m === 'willow_getLogsProof' ? { result } : m === 'willow_getProof' ? { result: { proof } } : undefined);
+    expect(await h.client.request({ method: 'eth_getLogs', params: [filter] })).toEqual(logs);
+    expect(h.events.at(-1)).toMatchObject({ status: 'verified', block: { number: 130, hash: s.at(130).hash } });
+    // The last block is anchored as the proof names it: another hash there fails.
+    (s.w as any).logs.get(`8453|${JSON.stringify(filter)}`).verified = report(130, `0x${'99'.repeat(32)}`);
+    await expect(h.client.request({ method: 'eth_getLogs', params: [filter] })).rejects.toMatchObject({ code: -32098, data: { kind: 'anchor-mismatch' } });
+    // A proof that ends before toBlock does not cover the range.
+    (s.w as any).logs.get(`8453|${JSON.stringify(filter)}`).verified = report(119, s.at(119).hash);
+    await expect(h.client.request({ method: 'eth_getLogs', params: [filter] })).rejects.toMatchObject({ code: -32098, data: { kind: 'wrong-range' } });
+  });
+
   it('a proof whose bytes are not the ones it names fails verification', async () => {
     const s = await synthetic(130, { longLogRanges: 'proven' });
     h = s.x;
@@ -125,6 +146,94 @@ describe('eth_getLogs over more than 8 blocks', () => {
     s.w.intercept = (_c, m) => (m === 'willow_getLogsProof' ? { result } : m === 'willow_getProof' ? { result: { proof: `0x${'cd'.repeat(64)}` } } : undefined);
     await expect(h.client.request({ method: 'eth_getLogs', params: [filter] })).rejects.toMatchObject({ code: -32098, data: { kind: 'logs' } });
     void hexToBytes;
+  });
+});
+
+describe('log proofs that need an accept', () => {
+  const filter = { fromBlock: toQuantity(110), toBlock: toQuantity(130), address: EMITTER };
+  const result = { fromBlock: filter.fromBlock, toBlock: filter.toBlock, parts: [{ type: 'segment', proof: 'l1/110-130' }] };
+  const logs = [{ address: EMITTER, topics: [TOPIC], data: '0x', blockNumber: toQuantity(111), transactionIndex: '0x0', logIndex: '0x0' }];
+  const proof = `0x${'ab'.repeat(64)}`;
+  const quote = {
+    chainId: 8453, fromBlock: 110, toBlock: 130, blocks: 21, provenBlocks: 21, pendingBlocks: 0, freshBlocks: 0, proveBlocks: 0,
+    priceMicrosPerBlock: 600_000, amountMicros: 12_600_000, paidBlocks: 0, freshAmountMicros: 0, gpuSecondsPerBlock: 0, gpuSeconds: 0,
+    estimatedSeconds: 0, acceptRequired: true,
+  };
+  const refusal = {
+    error: { code: -32602, message: 'proof needs an accept: this range\'s 21 blocks are all proven; the range costs $12.60; send the request again with "acceptQuote": true to go ahead', data: { status: 'quote', quote } },
+  };
+  const accepts = (params: unknown) => Array.isArray(params) && params.some((o) => o && typeof o === 'object' && (o as { acceptQuote?: unknown }).acceptQuote === true);
+  const asks = (w: World) => w.log.flatMap((r) => r.items).filter((i) => i.method === 'willow_getLogsProof').map((i) => i.params as unknown[]);
+
+  /** A server that refuses the range with its quote until a request carries acceptQuote; `queued` once after that. */
+  async function served(options: Partial<WillowOptions>, queuedFirst = false) {
+    const s = await synthetic(130, { longLogRanges: 'proven', ...options });
+    h = s.x;
+    s.headTo(130);
+    (s.w as any).logs = new Map([[`8453|${JSON.stringify(filter)}`, { proofs: { 'l1/110-130': proof }, result, verified: { report: { fromBlock: filter.fromBlock, toBlock: filter.toBlock, logs: 1, lastProvenBlock: { number: toQuantity(130), hash: s.at(130).hash } }, logs } }]]);
+    let queued = queuedFirst;
+    s.w.intercept = (_c, m, params) => {
+      if (m === 'willow_getLogsProof') {
+        if (!accepts(params)) return refusal;
+        if (queued) {
+          queued = false;
+          return { error: { code: -32000, message: 'proof queued', data: { status: 'queued', jobId: 'j-1-0000abcd', jobIds: ['j-1-0000abcd'], retryAfterSeconds: 2 } } };
+        }
+        return { result };
+      }
+      if (m === 'willow_getProofJob') return { result: { id: 'j-1-0000abcd', status: 'done' } };
+      if (m === 'willow_getProof') return { result: { proof } };
+      return undefined;
+    };
+    return s;
+  }
+
+  it("by default, Willow's refusal passes on with its quote, and nothing more is asked", async () => {
+    const s = await served({});
+    await expect(h!.client.request({ method: 'eth_getLogs', params: [filter] })).rejects.toMatchObject({ code: -32602, data: { status: 'quote', quote } });
+    expect(asks(s.w)).toEqual([[filter]]);
+    expect(h!.events.at(-1)).toMatchObject({ method: 'eth_getLogs', status: 'refused' });
+  });
+
+  it('a function is shown the quote; on true the request goes again with acceptQuote, also while its jobs run', async () => {
+    const shown: unknown[] = [];
+    const s = await served({ acceptQuote: (q) => (shown.push(q), q.amountMicros! <= 20_000_000) }, true);
+    expect(await h!.client.request({ method: 'eth_getLogs', params: [filter] })).toEqual(logs);
+    expect(shown).toEqual([quote]);
+    expect(asks(s.w)).toEqual([[filter], [filter, { acceptQuote: true }], [filter, { acceptQuote: true }]]);
+    expect(h!.events.at(-1)).toMatchObject({ status: 'verified', block: { number: 130, hash: s.at(130).hash } });
+  });
+
+  it('a function that declines (or answers late with false) leaves the refusal as it was', async () => {
+    const s = await served({ acceptQuote: async () => (await new Promise((r) => setTimeout(r, 20)), false) });
+    await expect(h!.client.request({ method: 'eth_getLogs', params: [filter] })).rejects.toMatchObject({ code: -32602, data: { status: 'quote', quote } });
+    expect(asks(s.w)).toEqual([[filter]]);
+  });
+
+  it('acceptQuote: true, or a filter with acceptQuote: true, sends it with the first request', async () => {
+    let s = await served({ acceptQuote: true });
+    expect(await h!.client.request({ method: 'eth_getLogs', params: [filter] })).toEqual(logs);
+    expect(asks(s.w)).toEqual([[filter, { acceptQuote: true }]]);
+    await h!.close();
+    s = await served({});
+    expect(await h!.client.request({ method: 'eth_getLogs', params: [{ ...filter, acceptQuote: true }] })).toEqual(logs);
+    expect(asks(s.w)).toEqual([[filter, { acceptQuote: true }]]);
+  });
+
+  it("willow_quoteLogsProof returns Willow's quote as sent, marked unverifiable (quote) whatever unverifiable says", async () => {
+    const s = await served({});
+    s.w.intercept = (_c, m) => (m === 'willow_quoteLogsProof' ? { result: quote } : m === 'eth_chainId' ? undefined : { error: { code: -32601, message: 'not here' } });
+    expect(await h!.client.request({ method: 'willow_quoteLogsProof', params: [filter] })).toEqual(quote);
+    expect(h!.events.at(-1)).toMatchObject({ method: 'willow_quoteLogsProof', status: 'unverifiable', kind: 'quote' });
+    expect(s.w.log.flatMap((r) => r.items).filter((i) => i.method === 'willow_quoteLogsProof').map((i) => i.params)).toEqual([[filter]]);
+    // A refusal passes through.
+    s.w.intercept = (_c, m) => (m === 'willow_quoteLogsProof' ? { error: { code: -32601, message: 'proof quotes are not on this plan' } } : undefined);
+    await expect(h!.client.request({ method: 'willow_quoteLogsProof', params: [filter] })).rejects.toMatchObject({ code: -32601, message: 'proof quotes are not on this plan' });
+    expect(h!.events.at(-1)).toMatchObject({ method: 'willow_quoteLogsProof', status: 'refused' });
+  });
+
+  it('acceptQuote is true, false or a function', async () => {
+    await expect(harness({ chainId: 8453, world: new World(), options: { acceptQuote: 'yes' as any } })).rejects.toThrow('acceptQuote is true, false or a function');
   });
 });
 
